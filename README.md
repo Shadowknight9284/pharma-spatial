@@ -109,6 +109,8 @@ pytest tests/                           # offline source-discovery tests
 | M3 | What does promotion track beyond sales? | County x class; promotion per 65+ ~ sales, disease burden, SVI, income, population; OLS + spatial lag (PySAL spreg, 6-NN weights), Moran's I |
 | M4 | How much of promotion is location, and which covariates matter? | Same county outcome; additive Gaussian process (GPyTorch): local + regional Matérn kernels on projected km + ARD RBF kernel on the covariates; learned spatial ranges, variance shares, covariate effect curves, 5-fold CV vs linear (`analysis/gp.py` → `analysis/results/gp.md`, `web/data/gp.json`) |
 | M5 | Does share change when a prescriber starts or stops being paid? | Same prescriber, two years; change in share ~ started / stopped / paid-both vs never paid, change in rival payments and class volume, specialty + county fixed effects (needs year-1 loaded) |
+| M6 | Which kind of payment goes with share: meals, speaker fees, other? | M1 split by payment type (meals only / other non-meal / speaker), plus meal-count dose bins; two-year starts by type and meals-only prescribers moving up to speaker fees (groups under 30 not estimated) |
+| M7 | Was share already rising before the first payment? | Event study, three years (needs year-1 and year-2 loaded): cohorts by first year paid vs never paid, balanced panel, prescriber + specialty-by-year + county-by-year fixed effects; the 2024 cohort's 2022 point is the pre-trend check |
 
 2024 headline: paid prescribers have a higher share of the promoted product than same-specialty,
 same-county peers (Farxiga +15 pp, Dupixent +8, Xarelto +3, Eliquis +2, Jardiance ~0); rival
@@ -119,6 +121,17 @@ Two years (M5, 2023 → 2024) shrink that a lot: within the same prescriber, sta
 with +0.6 pp for Farxiga (and stopping with -0.9 pp), and nothing detectable for Eliquis, Xarelto or
 Dupixent. Most of the cross-sectional gap is who gets paid (targeting), not a change after payment.
 
+By payment type (M6), speaker-fee prescribers have by far the highest share (+14 to +27 pp), and
+share rises with the number of meals. But speaker fees go to a small, stable group: too few
+prescribers start on speaker fees from nothing to estimate, and meals-only prescribers who move up
+to speaker fees show a detectable gain only for Jardiance (+4.5 pp, wide CI).
+
+The three-year event study (M7, 2022-2024) gives clean pre-trends and no effect for Eliquis and
+Xarelto. Farxiga's 2024 cohort was already rising before its first payment (2022 point -1.3 pp), so
+part of its effect is companies picking up rising prescribers, though the 2023 cohort's +2.5 / +3.3 pp
+is larger than that trend. Jardiance's pre-period is not flat either, so its estimates are not
+credible as effects.
+
 The GP (M4) finds two spatial scales in county promotion for SGLT2s and DOACs, a local one
 (~100-130 km: metro areas / territories) and a regional one (~1,800-2,300 km); T2 biologics show only
 broad structure (both scales 600+ km, together ~4% of variance). Location adds real out-of-sample fit over the
@@ -126,8 +139,9 @@ covariates alone (CV R² 0.54 → 0.62 for SGLT2, 0.51 → 0.58 for DOACs, 0.57 
 removing the leftover spatial clustering in the errors (Moran's I 0.22 → -0.05 for SGLT2). Sales and
 population carry most of the covariate signal; prevalence, SVI and income curves are nearly flat.
 
-To load a second year: `python -m pipeline.run all --year 2023`, then rerun `all --year 2024` so the
-dimension tables and the website describe 2024 (fact tables keep both years).
+To load earlier years: `python -m pipeline.run all --year 2023` (and `--year 2022` for M7), then
+rerun `load --year 2024 && sql --year 2024` so the dimension tables and the website describe 2024
+(fact tables keep every year).
 
 ## Two tiers
 

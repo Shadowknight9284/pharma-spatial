@@ -157,3 +157,12 @@ button.more {
 .curves .line { fill: none; stroke: var(--accent); stroke-width: 2; }
 #gp-map path { stroke: var(--stroke); stroke-width: .15; }
 #gp-map path.st { fill: none; stroke: var(--stroke); stroke-width: .7; }
+.tblwrap { overflow-x: auto; }
+#m6 td.sig { font-weight: 600; }
+.es .c1 { stroke: var(--accent); fill: var(--accent); }
+.es .c2 { stroke: #d1495b; fill: #d1495b; }
+.es line.ci { stroke-width: 2; stroke-linecap: round; }
+.es path.ln { fill: none; stroke-width: 2; }
+.es circle.ref { fill: var(--panel); stroke-width: 2; }
+.es text.k { font-size: 11px; fill: var(--muted); }
+@media (max-width: 600px) { #m6 th, #m6 td { padding-left: 4px; padding-right: 4px; font-size: 13px; } #m6 .ns { display: none; } }

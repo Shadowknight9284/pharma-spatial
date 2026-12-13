@@ -7,7 +7,8 @@
 -- One row per (NPI active in the class) x (every product in that class),
 -- so non-prescribers of a product appear with share = 0.
 --   share         = product fills / NPI's class fills
---   pay_usd etc.  = Open Payments naming THIS product, to this NPI
+--   pay_usd etc.  = Open Payments naming THIS product, to this NPI, in total and by type
+--                   (meals, speaker/faculty fees, consulting, other non-meal: travel, education...)
 --   rival_pay_usd = payments naming the other products in the class
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS mart.npi_class_product CASCADE;
@@ -24,7 +25,12 @@ pay AS (
          count(*)                                                  AS n_payments,
          count(*) FILTER (WHERE nature = 'Food and Beverage')      AS n_meals,
          coalesce(sum(amount_alloc) FILTER (WHERE nature ILIKE '%speaker%'
-                                               OR nature ILIKE '%faculty%'), 0) AS speaker_usd
+                                               OR nature ILIKE '%faculty%'), 0) AS speaker_usd,
+         count(*) FILTER (WHERE nature ILIKE '%speaker%' OR nature ILIKE '%faculty%') AS n_speaker,
+         coalesce(sum(amount_alloc) FILTER (WHERE nature = 'Food and Beverage'), 0) AS meal_usd,
+         coalesce(sum(amount_alloc) FILTER (WHERE nature = 'Consulting Fee'), 0)    AS consult_usd,
+         count(*) FILTER (WHERE nature <> 'Food and Beverage'
+                            AND nature NOT ILIKE '%speaker%' AND nature NOT ILIKE '%faculty%') AS n_other
   FROM core.payment_fact
   WHERE npi IS NOT NULL AND product_id IS NOT NULL
   GROUP BY 1, 2, 3
@@ -40,7 +46,11 @@ grid AS (
          coalesce(pay.pay_usd, 0)       AS pay_usd,
          coalesce(pay.n_payments, 0)    AS n_payments,
          coalesce(pay.n_meals, 0)       AS n_meals,
-         coalesce(pay.speaker_usd, 0)   AS speaker_usd
+         coalesce(pay.speaker_usd, 0)   AS speaker_usd,
+         coalesce(pay.n_speaker, 0)     AS n_speaker,
+         coalesce(pay.meal_usd, 0)      AS meal_usd,
+         coalesce(pay.consult_usd, 0)   AS consult_usd,
+         coalesce(pay.n_other, 0)       AS n_other
   FROM cls c
   JOIN ref.product p ON p.class_id = c.class_id
   LEFT JOIN rx  ON rx.year  = c.year AND rx.npi  = c.npi AND rx.product_id  = p.product_id

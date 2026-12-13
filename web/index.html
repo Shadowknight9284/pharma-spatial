@@ -134,6 +134,24 @@
         <svg id="m5" role="img" aria-label="Within-prescriber change coefficients"></svg>
         <p class="help" id="m5-note"></p>
       </div>
+      <div class="card" id="m6-card">
+        <h2>6 · Meals vs speaker fees</h2>
+        <p class="help">Product share among prescribers paid only with meals, with other non-meal payments,
+          or with speaker fees, vs unpaid peers of the same specialty in the same
+          county (pp). <i>Other</i> = consulting, travel or education but no speaker fee. Last column: the change in
+          share for prescribers who <b>started</b> getting meals this year, vs those still unpaid.</p>
+        <div class="tblwrap"><table id="m6" class="tbl"></table></div>
+        <p class="help" id="m6-note"></p>
+      </div>
+      <div class="card" id="m7-card">
+        <h2>7 · Event study: was share already rising before the first payment?</h2>
+        <p class="help">Same prescribers over three years. Each line is a group by year of first payment, relative
+          to the year just before it (0, hollow dot), vs never-paid peers of the same specialty in the same county.
+          A flat line before the payment means the group wasn't already trending; a jump at "paid" is the change
+          that comes with the first payment. Bars: 95% CI.</p>
+        <div id="m7" class="curves"></div>
+        <p class="help" id="m7-note"></p>
+      </div>
       <div class="card" id="gp-card">
         <h2>4 · Gaussian process: how much of promotion is location?</h2>
         <p class="help">County promotion per 1,000 aged 65+ = location effect + covariate effect + noise. Location

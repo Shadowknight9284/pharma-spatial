@@ -438,7 +438,73 @@ function renderModels(M) {
       M.m5.map(r => `${brand(r.product)} ${(r.stopped.est > 0 ? "+" : "") + r.stopped.est.toFixed(1)}`).join(", ") +
       " pp. Not proof of causation: companies may start paying prescribers whose use is already rising.");
   } else d3.select("#m5-card").remove();
+  if (M.m6 && M.m6.length) renderM6(M.m6, brand); else d3.select("#m6-card").remove();
+  if (M.m7 && M.m7.length) renderM7(M.m7, brand); else d3.select("#m7-card").remove();
   if (M.gp) renderGP(M.gp);
+}
+
+const sgn = (v, d = 1) => (v > 0 ? "+" : "") + v.toFixed(d);
+const ciCell = (c, d = 1) => {
+  const sig = c.lo > 0 || c.hi < 0;
+  return `<td class="${sig ? "sig" : "muted"}" title="95% CI ${sgn(c.lo, d)} to ${sgn(c.hi, d)}">${sgn(c.est, d)}${sig ? "" : '<small class="ns"> ns</small>'}</td>`;
+};
+
+function renderM6(R, brand) {
+  const t = d3.select("#m6").html("");
+  t.append("thead").append("tr").selectAll("th")
+    .data(["Product", "Meals only", "Other", "Speaker", "New meals"]).join("th").text(d => d);
+  t.append("tbody").selectAll("tr").data(R).join("tr").html(r =>
+    `<td>${brand(r.product)}</td>${ciCell(r.cross.meals_only)}${ciCell(r.cross.other_nonmeal)}${ciCell(r.cross.speaker)}` +
+    (r.start && r.start.meals_only ? ciCell(r.start.meals_only, 2) : "<td>–</td>"));
+  const nsp = R.map(r => r.upgrade ? r.upgrade.n.became_speaker : null).filter(v => v != null);
+  d3.select("#m6-note").text(
+    "Speaker fees go with the biggest gaps (" + R.map(r => `${brand(r.product)} ${sgn(r.cross.speaker.est)}`).join(", ") +
+    " pp), but they go to a small, stable group of top prescribers: " +
+    (nsp.length ? `only ${d3.min(nsp)}–${d3.max(nsp)} meals-only prescribers per product moved up to speaker fees in a year, ` : "") +
+    "too few to tell selection from effect. New meals (prescribers who started getting meals this year) go with little " +
+    "or no change in share. Grey / ns = 95% CI includes 0.");
+}
+
+function renderM7(R, brand) {
+  const box = d3.select("#m7").html("");
+  const [y0, y1, y2] = R[0].years;
+  const series = r => [
+    { cls: "c1", label: `first paid ${y2}`, pts: [
+      { e: -2, ...r[`c${y2}_pre2`] }, { e: -1, est: 0, lo: 0, hi: 0, ref: true }, { e: 0, ...r[`c${y2}_e0`] }] },
+    { cls: "c2", label: `first paid ${y1}`, pts: [
+      { e: -1, est: 0, lo: 0, hi: 0, ref: true }, { e: 0, ...r[`c${y1}_e0`] }, { e: 1, ...r[`c${y1}_e1`] }] },
+  ];
+  const all = R.flatMap(r => series(r).flatMap(s => s.pts.flatMap(p => [p.lo, p.hi])));
+  const yd = d3.extent([0, ...all]);
+  R.forEach(r => {
+    const W = 260, H = 190, m = { t: 22, r: 10, b: 34, l: 40 };
+    const svg = box.append("svg").attr("class", "es").attr("viewBox", [0, 0, W, H]);
+    const x = d3.scalePoint().domain([-2, -1, 0, 1]).range([m.l + 10, W - m.r - 10]);
+    const y = d3.scaleLinear().domain(yd).nice().range([H - m.b, m.t]);
+    svg.append("text").attr("x", m.l).attr("y", 14).attr("font-size", 12).attr("font-weight", 600).attr("fill", "currentColor").text(brand(r.product));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).tickFormat(e => ({ "-2": "−2", "-1": "−1", "0": "paid", "1": "+1" })[e]));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat(v => sgn(v, 0)));
+    svg.append("line").attr("class", "diag").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(0)).attr("y2", y(0));
+    series(r).forEach((s, j) => {
+      const dx = j ? 4 : -4, g = svg.append("g").attr("class", s.cls);
+      g.append("path").attr("class", `ln ${s.cls}`).attr("d", d3.line().x(p => x(p.e) + dx).y(p => y(p.est))(s.pts));
+      g.selectAll("line.ci").data(s.pts.filter(p => !p.ref)).join("line").attr("class", `ci ${s.cls}`)
+        .attr("x1", p => x(p.e) + dx).attr("x2", p => x(p.e) + dx).attr("y1", p => y(p.lo)).attr("y2", p => y(p.hi));
+      g.selectAll("circle").data(s.pts).join("circle").attr("class", p => p.ref ? `ref ${s.cls}` : s.cls)
+        .attr("cx", p => x(p.e) + dx).attr("cy", p => y(p.est)).attr("r", 4)
+        .append("title").text(p => p.ref ? `${s.label}: reference year` : `${s.label}: ${sgn(p.est, 2)} pp [${sgn(p.lo, 2)}, ${sgn(p.hi, 2)}]`);
+    });
+    svg.append("text").attr("class", "k").attr("x", W - m.r).attr("y", 14).attr("text-anchor", "end")
+      .text(`n = ${fmt.int(r.n_npi)}`);
+  });
+  const key = box.append("p").attr("class", "help").style("grid-column", "1 / -1");
+  key.html(`<span style="color:var(--accent)">●</span> first paid ${y2} &nbsp; <span style="color:#d1495b">●</span> first paid ${y1} · ` +
+    `x-axis: years relative to first payment; y-axis: product share of class fills (pp) vs never-paid peers.`);
+  const pre = R.map(r => r[`c${y2}_pre2`]);
+  const flat = pre.filter(c => c.lo <= 0 && c.hi >= 0).length;
+  d3.select("#m7-note").text(`Pre-trend check: for ${flat} of ${R.length} products the ${y2} group's share in ${y0} ` +
+    `was not significantly different from the year before payment (95% CI includes 0).`);
 }
 
 // ---------------------------------------------------------------- M4: Gaussian process

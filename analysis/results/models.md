@@ -1,6 +1,6 @@
 # Models — 2024
 
-_Generated 2026-11-25 02:04 UTC by `python -m analysis.models`._
+_Generated 2026-12-13 07:31 UTC by `python -m analysis.models`._
 
 All results are **cross-sectional associations**. Companies pay the prescribers and places that already prescribe the most, so none of these coefficients is a causal effect of promotion.
 
@@ -86,6 +86,64 @@ Outcome: change in the product's share of the prescriber's class fills (pp) betw
 | DUPIXENT | 10,533 | 769 / 545 / 6,136 | -1.19 [-2.88, +0.50] | -0.37 [-2.37, +1.62] | -0.70 [-1.87, +0.47] |
 
 **Reading:** _Started paid_ is how much more the product's share rose for prescribers who began receiving payments naming it than for never-paid peers of the same specialty in the same county. Still not proof of causation: companies may start paying prescribers whose use is already rising.
+
+## M6. Payment type: meals vs speaker fees
+
+Same design as M1, with paid prescribers split into mutually exclusive groups: any speaker/faculty fee for the product; other non-meal payments (consulting, travel, education) but no speaker fee; meals only. Reference = unpaid. Then the M5 design restricted to prescribers unpaid for the product the year before: change in share by what they started receiving.
+
+| Product | Meals only (n) | Other non-meal (n) | Speaker (n) | Meals only (pp) | Other non-meal (pp) | Speaker (pp) |
+|---|---:|---:|---:|---:|---:|---:|
+| ELIQUIS | 36,028 | 10 | 26 | +2.3 [+1.7, +2.8] | +6.0 [-0.9, +12.9] | +14.3 [+10.0, +18.6] |
+| XARELTO | 20,174 | 23 | 221 | +3.1 [+2.6, +3.7] | +5.2 [-3.9, +14.3] | +27.3 [+24.2, +30.5] |
+| JARDIANCE | 50,587 | 81 | 423 | +0.3 [-0.3, +0.9] | -0.7 [-5.9, +4.5] | +13.8 [+11.7, +15.9] |
+| FARXIGA | 43,002 | 60 | 245 | +15.2 [+14.5, +15.9] | +16.9 [+10.2, +23.6] | +23.6 [+20.8, +26.4] |
+| DUPIXENT | 8,228 | 2,178 | 369 | +7.7 [+6.3, +9.1] | +10.8 [+9.0, +12.7] | +19.5 [+16.5, +22.6] |
+
+**Meal dose** (meals-only prescribers, by number of meals naming the product; pp vs unpaid):
+
+| Product | 1 meal | 2-4 | 5-9 | 10+ |
+|---|---:|---:|---:|---:|
+| ELIQUIS | +2.0 [+1.3, +2.6] | +2.5 [+1.9, +3.0] | +2.4 [+1.7, +3.1] | +3.2 [+2.3, +4.2] |
+| XARELTO | +2.1 [+1.5, +2.7] | +3.8 [+3.1, +4.4] | +5.6 [+4.5, +6.7] | +8.2 [+6.3, +10.2] |
+| JARDIANCE | -2.0 [-2.6, -1.4] | +0.8 [+0.0, +1.5] | +3.4 [+2.6, +4.3] | +4.7 [+3.7, +5.8] |
+| FARXIGA | +11.7 [+11.0, +12.5] | +16.6 [+15.8, +17.4] | +21.5 [+20.6, +22.5] | +25.3 [+23.5, +27.2] |
+| DUPIXENT | +4.4 [+2.2, +6.5] | +6.1 [+4.3, +7.9] | +9.2 [+7.4, +11.0] | +12.1 [+10.2, +14.0] |
+
+**Started receiving, 2023 → 2024** (prescribers unpaid for the product in 2023; change in share, pp vs those still unpaid):
+
+| Product | Prescribers | Started meals only | Started other non-meal | Started speaker fees (shown if n >= 30) |
+|---|---:|---:|---:|---:|
+| ELIQUIS | 178,397 | +0.11 [-0.23, +0.45] (n=9,948) | too few (n=3) | too few (n=6) |
+| XARELTO | 189,602 | +0.06 [-0.38, +0.50] (n=5,444) | too few (n=6) | too few (n=4) |
+| JARDIANCE | 114,621 | +0.65 [+0.17, +1.13] (n=11,435) | too few (n=17) | too few (n=23) |
+| FARXIGA | 117,794 | +0.65 [+0.15, +1.15] (n=10,261) | too few (n=12) | too few (n=7) |
+| DUPIXENT | 3,892 | -0.94 [-2.84, +0.96] (n=630) | +1.79 [-3.05, +6.63] (n=138) | too few (n=6) |
+
+**Moving up from meals, 2023 → 2024** (prescribers who got only meals naming the product in 2023; change in share, pp vs those who stayed meals-only):
+
+| Product | Prescribers | Became speaker | Dropped (no payment) |
+|---|---:|---:|---:|
+| ELIQUIS | 35,422 | too few (n=2) | n=12,920 |
+| XARELTO | 23,801 | too few (n=23) | n=11,817 |
+| JARDIANCE | 41,168 | +4.53 [+0.16, +8.91] (n=57) | -0.66 [-1.17, -0.14] (n=10,777) |
+| FARXIGA | 37,882 | too few (n=17) | n=12,807 |
+| DUPIXENT | 5,256 | +3.67 [-6.47, +13.81] (n=32) | +0.03 [-2.00, +2.06] (n=465) |
+
+**Reading:** meals are common and their two-year effect is near zero. Speaker fees go to a small, stable group of each company's heaviest prescribers: almost nobody starts receiving them in a given year, so the large cross-sectional speaker gap cannot be separated from who gets picked.
+
+## M7. Event study, 2022-2024: was share already rising before the first payment?
+
+Prescribers with >= 12 class fills in all three years, not paid for the product in 2022. Cohorts by first year paid (2023 or 2024); never paid = controls. Product share of class fills (pp), with cohort-specific effects relative to the year before first payment, prescriber fixed effects, and specialty-by-year and county-by-year effects; 95% CIs clustered by county.
+
+| Product | Prescribers | First paid 2023 / 2024 / never | Pre-trend: 2024 cohort in 2022 | 2024 cohort, year paid | 2023 cohort, year paid | 2023 cohort, a year later |
+|---|---:|---:|---:|---:|---:|---:|
+| ELIQUIS | 144,112 | 9,356 / 5,719 / 129,037 | +0.07 [-0.39, +0.53] | +0.12 [-0.32, +0.55] | +0.06 [-0.31, +0.43] | +0.21 [-0.23, +0.64] |
+| XARELTO | 147,172 | 6,887 / 2,614 / 137,671 | -0.49 [-1.12, +0.13] | +0.15 [-0.41, +0.71] | +0.10 [-0.33, +0.53] | +0.24 [-0.30, +0.79] |
+| JARDIANCE | 75,013 | 7,723 / 5,123 / 62,167 | +1.73 [+1.04, +2.41] | +0.64 [+0.03, +1.25] | -0.40 [-0.99, +0.19] | +1.19 [+0.42, +1.95] |
+| FARXIGA | 79,471 | 8,730 / 4,843 / 65,898 | -1.31 [-2.01, -0.61] | +0.97 [+0.33, +1.61] | +2.50 [+1.93, +3.07] | +3.28 [+2.58, +3.99] |
+| DUPIXENT | 2,362 | 479 / 301 / 1,582 | -0.44 [-2.48, +1.60] | -2.29 [-5.25, +0.67] | -0.50 [-3.31, +2.31] | -0.31 [-3.67, +3.05] |
+
+**Reading:** the pre-trend column is the 2024 cohort's share in 2022 relative to 2023, before any payment. Near zero = they were not already trending differently from never-paid peers, which makes the year-paid jump more believable. A negative value means their share was already rising into the first payment (companies picking up rising prescribers).
 
 ## Limits
 

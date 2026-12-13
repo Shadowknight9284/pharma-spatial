@@ -230,12 +230,151 @@ def m5(conn, year):
     return rows
 
 
+# ---------------------------------------------------------------- M6
+def _ptype(df, sfx=""):
+    """Mutually exclusive payment profile: speaker > other non-meal > meals only > none."""
+    sp = df["n_speaker" + sfx] > 0
+    ot = ~sp & (df["n_other" + sfx] > 0)
+    me = ~sp & ~ot & (df["n_meals" + sfx] > 0)
+    return sp, ot, me
+
+
+MIN_GROUP = 30     # smallest group whose coefficient is reported
+
+
+def m6(conn, year):
+    """Payment type: meals only vs speaker fees vs other non-meal. Cross-section + two-year start."""
+    import pyfixest as pf
+
+    out = []
+    for pid in M1_PRODUCTS:
+        df = sql_df(conn, """
+            SELECT a.npi, a.specialty, a.county_fips, a.class_fills, a.share, a.rival_pay_usd,
+                   a.n_meals, a.n_speaker, a.n_other, a.pay_usd,
+                   b.class_fills AS cf0, b.share AS s0, b.rival_pay_usd AS r0,
+                   b.n_meals AS n_meals0, b.n_speaker AS n_speaker0, b.n_other AS n_other0, b.pay_usd AS p0
+            FROM mart.npi_class_product a
+            LEFT JOIN mart.npi_class_product b ON b.npi = a.npi AND b.product_id = a.product_id AND b.year = %(y0)s
+            WHERE a.year = %(y)s AND a.product_id = %(p)s AND a.entity_type = '1'
+              AND a.class_fills >= 12 AND a.specialty IS NOT NULL AND a.county_fips IS NOT NULL
+        """, y=year, y0=year - 1, p=pid)
+        num(df, ["class_fills", "share", "rival_pay_usd", "n_meals", "n_speaker", "n_other", "pay_usd",
+                 "cf0", "s0", "r0", "n_meals0", "n_speaker0", "n_other0", "p0"])
+        df = df[df.groupby("specialty")["npi"].transform("size") >= 50].copy()
+        sp, ot, me = _ptype(df)
+        df["speaker"], df["other_nonmeal"], df["meals_only"] = sp.astype(float), ot.astype(float), me.astype(float)
+        for lo, hi, nm in [(1, 1, "meals_1"), (2, 4, "meals_2_4"), (5, 9, "meals_5_9"), (10, 1e9, "meals_10p")]:
+            df[nm] = (me & df.n_meals.between(lo, hi)).astype(float)
+        df["share_pp"] = 100 * df.share
+        df["log_rival_pay"] = np.log1p(df.rival_pay_usd)
+        df["log_class_fills"] = np.log(df.class_fills)
+        ctl = "log_rival_pay + log_class_fills | specialty + county_fips"
+        t1 = pf.feols(f"share_pp ~ meals_only + other_nonmeal + speaker + {ctl}", data=df,
+                      vcov={"CRV1": "county_fips"}).tidy()
+        t2 = pf.feols(f"share_pp ~ meals_1 + meals_2_4 + meals_5_9 + meals_10p + other_nonmeal + speaker + {ctl}",
+                      data=df, vcov={"CRV1": "county_fips"}).tidy()
+        g = lambda t, k: {"est": float(t.loc[k, "Estimate"]), "lo": float(t.loc[k, "2.5%"]), "hi": float(t.loc[k, "97.5%"])}
+        row = {"product": pid, "n_npi": int(len(df)),
+               "n": {"meals_only": int(me.sum()), "other_nonmeal": int(ot.sum()), "speaker": int(sp.sum())},
+               "cross": {k: g(t1, k) for k in ["meals_only", "other_nonmeal", "speaker"]},
+               "meal_dose": {k: g(t2, k) for k in ["meals_1", "meals_2_4", "meals_5_9", "meals_10p"]},
+               "start": None, "upgrade": None}
+        # two-year: prescribers unpaid for this product in year-1, by what they started receiving in year
+        d = df[(df.cf0 >= 12) & (df.p0 == 0)].copy()
+        if len(d) > 1000:
+            d["d_share_pp"] = 100 * (d.share - d.s0)
+            d["d_log_rival"] = np.log1p(d.rival_pay_usd) - np.log1p(d.r0)
+            d["d_log_class"] = np.log(d.class_fills) - np.log(d.cf0)
+            t3 = pf.feols("d_share_pp ~ meals_only + other_nonmeal + speaker + d_log_rival + d_log_class"
+                          " | specialty + county_fips", data=d, vcov={"CRV1": "county_fips"}).tidy()
+            ns = {k: int(d[k].sum()) for k in ["meals_only", "other_nonmeal", "speaker"]}
+            row["start"] = {"n_npi": int(len(d)), "n": ns,
+                            **{k: g(t3, k) for k in ns if k in t3.index and ns[k] >= MIN_GROUP}}
+        # upgrade: prescribers who got meals only in year-1; did moving up to speaker fees change share
+        # more than staying on meals? (reference = still meals only; 'dropped' = no payment this year)
+        sp0, ot0, me0 = _ptype(df, "0")
+        u = df[(df.cf0 >= 12) & me0].copy()
+        if len(u) > 1000:
+            u["became_speaker"] = (u.n_speaker > 0).astype(float)
+            u["dropped"] = (u.pay_usd == 0).astype(float)
+            u["d_share_pp"] = 100 * (u.share - u.s0)
+            u["d_log_rival"] = np.log1p(u.rival_pay_usd) - np.log1p(u.r0)
+            u["d_log_class"] = np.log(u.class_fills) - np.log(u.cf0)
+            nu = {"became_speaker": int(u.became_speaker.sum()), "dropped": int(u.dropped.sum())}
+            row["upgrade"] = {"n_npi": int(len(u)), "n": nu}
+            if min(nu.values()) >= MIN_GROUP:
+                t4 = pf.feols("d_share_pp ~ became_speaker + dropped + d_log_rival + d_log_class"
+                              " | specialty + county_fips", data=u, vcov={"CRV1": "county_fips"}).tidy()
+                row["upgrade"] = {"n_npi": int(len(u)), "n": nu,
+                                  "became_speaker": g(t4, "became_speaker"), "dropped": g(t4, "dropped")}
+        out.append(row)
+        c = row["cross"]
+        print(f"  M6 {pid}: meals {c['meals_only']['est']:+.1f} other {c['other_nonmeal']['est']:+.1f} "
+              f"speaker {c['speaker']['est']:+.1f} pp" + (f" | upgrade->speaker n={row['upgrade']['n']['became_speaker']}"
+              if row["upgrade"] else ""))
+    return out
+
+
+# ---------------------------------------------------------------- M7
+def m7(conn, year):
+    """Event study over three years (year-2 .. year). Cohorts by first year paid; never-paid controls.
+    Prescribers already paid in year-2 are dropped. Cohort-specific effects relative to the year
+    before first payment (Sun & Abraham style), prescriber FE + specialty-by-year + county-by-year FE."""
+    import pyfixest as pf
+
+    y0, y1, y2 = year - 2, year - 1, year
+    have = sql_df(conn, "SELECT count(DISTINCT year) AS n FROM mart.npi_class_product WHERE year BETWEEN %(a)s AND %(b)s",
+                  a=y0, b=y2)
+    if int(have.n[0]) < 3:
+        return []
+    out = []
+    for pid in M1_PRODUCTS:
+        df = sql_df(conn, """
+            WITH p AS (
+              SELECT npi, year, class_fills, share, pay_usd, rival_pay_usd, n_meals, n_speaker, n_other
+              FROM mart.npi_class_product
+              WHERE product_id = %(p)s AND year BETWEEN %(a)s AND %(b)s AND entity_type = '1' AND class_fills >= 12),
+            bal AS (SELECT npi FROM p GROUP BY npi HAVING count(*) = 3)
+            SELECT p.*, pr.specialty, pr.county_fips
+            FROM p JOIN bal USING (npi) JOIN core.prescriber pr USING (npi)
+            WHERE pr.specialty IS NOT NULL AND pr.county_fips IS NOT NULL
+        """, p=pid, a=y0, b=y2)
+        num(df, ["class_fills", "share", "pay_usd", "rival_pay_usd", "n_meals", "n_speaker", "n_other"])
+        df["year"] = df.year.astype(int)
+        paid = df[df.pay_usd > 0].groupby("npi").year.min()
+        df["first"] = df.npi.map(paid)
+        df = df[df["first"].isna() | (df["first"] > y0)].copy()          # drop already paid in year-2
+        df = df[df.groupby("specialty")["npi"].transform("nunique") >= 50]
+        df["share_pp"] = 100 * df.share
+        df["log_rival_pay"] = np.log1p(df.rival_pay_usd)
+        df["log_class_fills"] = np.log(df.class_fills)
+        # cohort x year dummies; reference = year before first payment
+        terms = {f"c{y2}_pre2": (y2, y0), f"c{y2}_e0": (y2, y2), f"c{y1}_e0": (y1, y1), f"c{y1}_e1": (y1, y2)}
+        for k, (c, t) in terms.items():
+            df[k] = ((df["first"] == c) & (df.year == t)).astype(float)
+        fit = pf.feols(" + ".join(["share_pp ~ " + " + ".join(terms), "log_rival_pay", "log_class_fills"])
+                       + " | npi + specialty^year + county_fips^year", data=df, vcov={"CRV1": "county_fips"})
+        t = fit.tidy()
+        g = lambda k: {"est": float(t.loc[k, "Estimate"]), "lo": float(t.loc[k, "2.5%"]),
+                       "hi": float(t.loc[k, "97.5%"]), "p": float(t.loc[k, "Pr(>|t|)"])}
+        npi_first = df.drop_duplicates("npi")["first"]
+        row = {"product": pid, "years": [y0, y1, y2], "n_npi": int(df.npi.nunique()),
+               "n_cohort": {str(y1): int((npi_first == y1).sum()), str(y2): int((npi_first == y2).sum()),
+                            "never": int(npi_first.isna().sum())},
+               **{k: g(k) for k in terms}}
+        out.append(row)
+        print(f"  M7 {pid}: n={row['n_npi']:,} pre-trend({y2} cohort, {y0}) {row[f'c{y2}_pre2']['est']:+.2f} "
+              f"e0 {row[f'c{y2}_e0']['est']:+.2f} | {y1} cohort e0 {row[f'c{y1}_e0']['est']:+.2f} "
+              f"e1 {row[f'c{y1}_e1']['est']:+.2f}")
+    return out
+
+
 # ---------------------------------------------------------------- report
 def ci(b, lo, hi, d=2):
     return f"{b:+.{d}f} [{lo:+.{d}f}, {hi:+.{d}f}]"
 
 
-def report(year, r1, r2, r3, r5=()) -> str:
+def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
     L = [f"# Models — {year}", "",
          f"_Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `python -m analysis.models`._", "",
          "All results are **cross-sectional associations**. Companies pay the prescribers and "
@@ -299,6 +438,70 @@ def report(year, r1, r2, r3, r5=()) -> str:
         L += ["", "**Reading:** _Started paid_ is how much more the product's share rose for prescribers who began "
               "receiving payments naming it than for never-paid peers of the same specialty in the same county. "
               "Still not proof of causation: companies may start paying prescribers whose use is already rising.", ""]
+    if r6:
+        L += ["## M6. Payment type: meals vs speaker fees", "",
+              "Same design as M1, with paid prescribers split into mutually exclusive groups: any speaker/faculty "
+              "fee for the product; other non-meal payments (consulting, travel, education) but no speaker fee; "
+              "meals only. Reference = unpaid. Then the M5 design restricted to prescribers unpaid for the product "
+              "the year before: change in share by what they started receiving.", "",
+              "| Product | Meals only (n) | Other non-meal (n) | Speaker (n) | Meals only (pp) | Other non-meal (pp) | Speaker (pp) |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
+        for r in r6:
+            n, c = r["n"], r["cross"]
+            L.append(f"| {r['product']} | {n['meals_only']:,} | {n['other_nonmeal']:,} | {n['speaker']:,} | "
+                     + " | ".join(ci(c[k]['est'], c[k]['lo'], c[k]['hi'], 1) for k in ["meals_only", "other_nonmeal", "speaker"]) + " |")
+        L += ["", "**Meal dose** (meals-only prescribers, by number of meals naming the product; pp vs unpaid):", "",
+              "| Product | 1 meal | 2-4 | 5-9 | 10+ |", "|---|---:|---:|---:|---:|"]
+        for r in r6:
+            m = r["meal_dose"]
+            L.append(f"| {r['product']} | " + " | ".join(ci(m[k]['est'], m[k]['lo'], m[k]['hi'], 1)
+                                                       for k in ["meals_1", "meals_2_4", "meals_5_9", "meals_10p"]) + " |")
+        L += ["", f"**Started receiving, {year - 1} → {year}** (prescribers unpaid for the product in {year - 1}; "
+              "change in share, pp vs those still unpaid):", "",
+              f"| Product | Prescribers | Started meals only | Started other non-meal | Started speaker fees (shown if n >= {MIN_GROUP}) |",
+              "|---|---:|---:|---:|---:|"]
+        for r in r6:
+            st = r["start"]
+            if not st:
+                continue
+            cell = lambda k: (f"{ci(st[k]['est'], st[k]['lo'], st[k]['hi'])} (n={st['n'][k]:,})" if k in st
+                              else f"too few (n={st['n'][k]})")
+            L.append(f"| {r['product']} | {st['n_npi']:,} | {cell('meals_only')} | {cell('other_nonmeal')} | {cell('speaker')} |")
+        L += ["", f"**Moving up from meals, {year - 1} → {year}** (prescribers who got only meals naming the product in "
+              f"{year - 1}; change in share, pp vs those who stayed meals-only):", "",
+              "| Product | Prescribers | Became speaker | Dropped (no payment) |", "|---|---:|---:|---:|"]
+        for r in r6:
+            u = r.get("upgrade")
+            if u and "became_speaker" not in u:
+                L.append(f"| {r['product']} | {u['n_npi']:,} | too few (n={u['n']['became_speaker']}) | "
+                         f"n={u['n']['dropped']:,} |")
+            elif u:
+                L.append(f"| {r['product']} | {u['n_npi']:,} | "
+                         f"{ci(u['became_speaker']['est'], u['became_speaker']['lo'], u['became_speaker']['hi'])} "
+                         f"(n={u['n']['became_speaker']:,}) | {ci(u['dropped']['est'], u['dropped']['lo'], u['dropped']['hi'])} "
+                         f"(n={u['n']['dropped']:,}) |")
+        L += ["", "**Reading:** meals are common and their two-year effect is near zero. Speaker fees go to a small, "
+              "stable group of each company's heaviest prescribers: almost nobody starts receiving them in a given "
+              "year, so the large cross-sectional speaker gap cannot be separated from who gets picked.", ""]
+    if r7:
+        y0, y1, y2 = r7[0]["years"]
+        L += [f"## M7. Event study, {y0}-{y2}: was share already rising before the first payment?", "",
+              f"Prescribers with >= 12 class fills in all three years, not paid for the product in {y0}. Cohorts by "
+              f"first year paid ({y1} or {y2}); never paid = controls. Product share of class fills (pp), with "
+              "cohort-specific effects relative to the year before first payment, prescriber fixed effects, and "
+              "specialty-by-year and county-by-year effects; 95% CIs clustered by county.", "",
+              f"| Product | Prescribers | First paid {y1} / {y2} / never | Pre-trend: {y2} cohort in {y0} | "
+              f"{y2} cohort, year paid | {y1} cohort, year paid | {y1} cohort, a year later |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
+        for r in r7:
+            n = r["n_cohort"]
+            c = lambda k: ci(r[k]["est"], r[k]["lo"], r[k]["hi"])
+            L.append(f"| {r['product']} | {r['n_npi']:,} | {n[str(y1)]:,} / {n[str(y2)]:,} / {n['never']:,} | "
+                     f"{c(f'c{y2}_pre2')} | {c(f'c{y2}_e0')} | {c(f'c{y1}_e0')} | {c(f'c{y1}_e1')} |")
+        L += ["", f"**Reading:** the pre-trend column is the {y2} cohort's share in {y0} relative to {y1}, before "
+              "any payment. Near zero = they were not already trending differently from never-paid peers, which "
+              "makes the year-paid jump more believable. A negative value means their share was already rising "
+              "into the first payment (companies picking up rising prescribers).", ""]
     L += ["## Limits", "",
           "* M1-M3 are one-year cross-sections: promotion is targeted at existing high prescribers "
           "(reverse causality). M5 compares the same prescriber across two years, which removes fixed "
@@ -318,9 +521,12 @@ def main(argv=None):
         print("M2 share of voice ...");   r2 = m2(conn, a.year)
         print("M3 spatial ...");          r3 = m3(conn, a.year)
         print("M5 two-year change ...");  r5 = m5(conn, a.year)
+        print("M6 payment type ...");     r6 = m6(conn, a.year)
+        print("M7 event study ...");      r7 = m7(conn, a.year)
     OUT_MD.parent.mkdir(parents=True, exist_ok=True)
-    OUT_MD.write_text(report(a.year, r1, r2, r3, r5))
-    OUT_JSON.write_text(json.dumps({"year": a.year, "m1": r1, "m2": r2, "m3": r3, "m5": r5}, separators=(",", ":")))
+    OUT_MD.write_text(report(a.year, r1, r2, r3, r5, r6, r7))
+    OUT_JSON.write_text(json.dumps({"year": a.year, "m1": r1, "m2": r2, "m3": r3, "m5": r5, "m6": r6, "m7": r7},
+                                   separators=(",", ":")))
     print(f"wrote {OUT_MD.relative_to(ROOT)} and {OUT_JSON.relative_to(ROOT)}")
 
 
