@@ -22,7 +22,7 @@ jobs:
           --health-cmd "pg_isready -U pharma" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       PHARMA_DSN: postgresql://pharma:pharma@localhost:5432/pharma
-      PHARMA_DATA_DIR: ${{ runner.temp }}/pharma_test
+      PHARMA_DATA_DIR: /tmp/pharma_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
