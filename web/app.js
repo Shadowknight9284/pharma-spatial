@@ -18,6 +18,7 @@ const POS = {                     // marketing position (mart.marketing_gap)
   contested:  { label: "Contested", css: "--ct", help: "heavy promotion, low share" },
   stronghold: { label: "Stronghold", css: "--sh", help: "heavy promotion, high share" },
   efficient:  { label: "Wins without promotion", css: "--ef", help: "low promotion, high share" },
+  par:        { label: "Promotion near par", css: "--par", help: "promotion within 0.8–1.25× of the market rate" },
 };
 const posColor = k => getComputedStyle(document.documentElement).getPropertyValue(POS[k].css).trim();
 const LOW_PROMO = 1e5;            // national promotion below this: positions reflect share only
@@ -60,7 +61,7 @@ const METRICS = {
              fmt: v => v == null ? "–" : POS[v].label,
              help: "Promotion vs market size crossed with share vs national share (see the Gaps tab). Grey: under 500 class fills or no class sales." },
   pidx:    { label: "Marketing gap: promotion vs market size", kind: "div", gap: true, get: (g, i) => g.pidx[i], fmt: fmt.x,
-             help: "Product payments ÷ what it would get if its promotion followed class fills (all brands), smoothed toward 1. Blue: under-promoted for the market." },
+             help: "Product payments per class fill (all brands) in the county ÷ its national rate, smoothed toward 1 with a 500-fill prior. Blue: under-promoted for the market." },
   use:     { label: "Undertreated? Class use vs disease burden", kind: "div", gap: true, get: (g, i) => g.use[i], fmt: fmt.x,
              help: "Class fills (all brands) per person with the disease (or per person 65+), ÷ the national rate. Blue: less use than the burden suggests." },
   prev:    { label: "Disease prevalence (CDC PLACES)", kind: "seq", base: true, fmt: v => v == null ? "–" : v.toFixed(1) + "%",
@@ -96,6 +97,7 @@ Promise.all([
   await loadGapSummary();
   if (!S.gapSum) d3.select('[data-tab="gaps"]').remove();
   selectProduct(meta.products.find(p => p.id === "DUPIXENT") ? "DUPIXENT" : meta.products[0].id);
+  renderFindings();
 }).catch(err => {
   d3.select("main").insert("p", ":first-child").attr("class", "card")
     .text("Could not load data/ — run `python -m pipeline.export_web` and serve web/ over HTTP. (" + err + ")");
@@ -335,6 +337,74 @@ function gapRows(fips) {
       <dt>Promo vs market</dt><dd>${fmt.x(g.pidx[j])}</dd>
       <dt>Share vs national</dt><dd>${fmt.x(g.sidx[j])}</dd>
       <dt>Class use vs burden</dt><dd>${fmt.x(g.use[j])}</dd>`;
+}
+
+// ---------------------------------------------------------------- findings
+function go(tab, { product, anchor } = {}) {
+  d3.select(`.tabs button[data-tab="${tab}"]`).dispatch("click");
+  if (product) selectProduct(product);
+  const el = document.getElementById(anchor || "tab-" + tab);
+  if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+
+async function renderFindings() {
+  const f = d3.select("#tab-findings");
+  f.selectAll("a[data-go]").on("click", function (e) {
+    e.preventDefault();
+    go(this.dataset.go, { product: this.dataset.product, anchor: this.dataset.anchor });
+  });
+  f.selectAll("p").each(function () {          // fill {N} and the GP numbers from the data files
+    let h = this.innerHTML;
+    if (!h.includes("{")) return;
+    h = h.replace("{N}", S.meta.products.length);
+    const G = S.models && S.models.gp && S.models.gp.classes.filter(c => c.class !== "T2_BIOLOGIC");
+    if (G && G.length) {
+      const r10 = v => d3.format(",")(Math.round(v / 10) * 10);
+      const rng = k => `${r10(d3.min(G, c => c.range_km[k]))}–${r10(d3.max(G, c => c.range_km[k]))} km`;
+      const sg = G.find(c => c.class === "SGLT2") || G[0];
+      h = h.replace("{GP_LOCAL}", "about " + rng("local"))
+           .replace("{GP_REGION}", "at a regional scale of " + rng("regional"))
+           .replace("{GP_CV}", `(R² ${sg.cv.linear.r2.toFixed(2)} → ${sg.cv.gp_both.r2.toFixed(2)} for ${sg.class === "SGLT2" ? "SGLT2 drugs" : sg.class})`);
+    } else {
+      h = h.replace("{GP_LOCAL}", "a local scale").replace("{GP_REGION}", "a regional one").replace("{GP_CV}", "");
+    }
+    this.innerHTML = h;
+  });
+  // launch small multiples: promotion $ (bars) and class share (line), each year
+  const ids = ["MOUNJARO", "TRULICITY", "OZEMPIC", "RYBELSUS"].filter(id => S.meta.products.some(p => p.id === id));
+  const yrs = S.years.years;
+  const sums = await Promise.all(yrs.map(y => d3.json(`${D}y${y}/gap_summary.json`).catch(() => [])));
+  const share = new Map();
+  yrs.forEach((y, i) => (sums[i] || []).forEach(r => share.set(`${y}:${r.id}`, r.nat_share)));
+  const box = d3.select("#f-launch").html("");
+  if (yrs.length < 2) { box.remove(); return; }
+  const W = 200, H = 176, m = { r: 8, l: 8 };
+  const x = d3.scaleBand().domain(yrs).range([m.l, W - m.r]).padding(0.35);
+  const cx = y => x(y) + x.bandwidth() / 2;
+  const maxShare = d3.max(ids.flatMap(id => yrs.map(y => share.get(`${y}:${id}`) || 0))) || 1;
+  const maxPay = d3.max(yrs.flatMap(y => ids.map(i => ((S.years.totals[y] || {})[i] || {}).pay_usd || 0))) || 1;
+  const ys = d3.scaleLinear().domain([0, maxShare]).range([80, 50]);      // top panel: class share
+  const yb = d3.scaleLinear().domain([0, maxPay]).range([156, 116]);      // bottom panel: promotion $
+  for (const id of ids) {
+    const brand = S.meta.products.find(p => p.id === id).brand;
+    const pay = yrs.map(y => ((S.years.totals[y] || {})[id] || {}).pay_usd || 0);
+    const sh = yrs.map(y => share.get(`${y}:${id}`) || 0);
+    const svg = box.append("svg").attr("class", "mini").attr("viewBox", [0, 0, W, H]);
+    svg.append("text").attr("class", "t").attr("x", m.l).attr("y", 14).text(brand);
+    svg.append("text").attr("x", m.l).attr("y", 30).text("share of class");
+    svg.append("path").attr("class", "ln").attr("d", d3.line()(yrs.map((y, i) => [cx(y), ys(sh[i])])));
+    svg.selectAll("circle").data(yrs).join("circle").attr("class", "dot").attr("r", 3)
+      .attr("cx", cx).attr("cy", (y, i) => ys(sh[i]));
+    svg.selectAll("text.s").data(yrs).join("text").attr("class", "s").attr("text-anchor", "middle")
+      .attr("x", cx).attr("y", (y, i) => ys(sh[i]) - 6).style("fill", "var(--accent)").text((y, i) => d3.format(".0%")(sh[i]));
+    svg.append("text").attr("x", m.l).attr("y", 98).text("promotion");
+    svg.selectAll("rect").data(yrs).join("rect").attr("class", "bar")
+      .attr("x", x).attr("width", x.bandwidth()).attr("y", (y, i) => yb(pay[i])).attr("height", (y, i) => 156 - yb(pay[i]));
+    svg.selectAll("text.p").data(yrs).join("text").attr("class", "p").attr("text-anchor", "middle")
+      .attr("x", cx).attr("y", (y, i) => yb(pay[i]) - 3).text((y, i) => fmt.usd(pay[i]));
+    svg.selectAll("text.y").data(yrs).join("text").attr("class", "y").attr("text-anchor", "middle")
+      .attr("x", cx).attr("y", H - 4).text(y => y);
+  }
 }
 
 // ---------------------------------------------------------------- gaps

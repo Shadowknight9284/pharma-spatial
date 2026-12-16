@@ -24,7 +24,7 @@ CHECKS = {
         "SELECT count(*) FROM core.payment_fact WHERE amount_alloc * 2 = amount_total",
     "gap positions are valid":
         "SELECT count(*) = 0 FROM mart.marketing_gap WHERE position NOT IN "
-        "('whitespace','efficient','stronghold','contested','small')",
+        "('whitespace','efficient','stronghold','contested','par','small')",
     "class shares add up to at most 1 per county (unpromoted products are left out)":
         "SELECT count(*) = 0 FROM (SELECT county_fips, class_id FROM mart.marketing_gap "
         "GROUP BY 1, 2 HAVING sum(class_share) > 1 + 1e-6) x",

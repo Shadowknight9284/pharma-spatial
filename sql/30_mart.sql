@@ -266,13 +266,17 @@ CREATE INDEX ON mart.targeting_index (year, product_id);
 --                shrunk toward 1 with a prior of 100 class fills
 --   exp_pay    = payments if the product promoted every county in proportion
 --                to its class market (class fills)
---   promo_idx  = (pay + m) / (exp_pay + m), m = 1% of national payments
+--   promo_idx  = promotion per class fill in the county / the product's national rate, shrunk
+--                toward 1 with a prior of 500 class fills: (pay + 500 r) / ((class_fills + 500) r),
+--                r = national pay / national class fills. (The 1%-of-national pseudo-count used in
+--                targeting_index is far larger than most counties' expected pay and pinned this near 1.)
 --   gap_usd    = exp_pay - pay (> 0: under-promoted for the market size)
 --   use_idx    = class fills per unit of disease burden / national (class level;
 --                < 1 suggests an under-treated county). Burden = denominator of
 --                the class's best-selling product.
 --   position   = whitespace (low promo, low share) | efficient (low promo, high share)
 --                | stronghold (high promo, high share) | contested (high promo, low share)
+--                | par (promo_idx within 0.8-1.25: promotion about in line with the market)
 --                | small (< 500 class fills: too thin to call)
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS mart.marketing_gap CASCADE;
@@ -316,8 +320,8 @@ idx AS (
          nat_pay * class_fills / nat_class_fills                             AS exp_pay,
          ((fills_30d + 100 * nat_fills / nat_class_fills) / (class_fills + 100))
            / (nat_fills / nat_class_fills)                                   AS share_idx,
-         (pay_usd + 0.01 * nat_pay)
-           / NULLIF(nat_pay * class_fills / nat_class_fills + 0.01 * nat_pay, 0) AS promo_idx,
+         (pay_usd + 500 * nat_pay / nat_class_fills)
+           / NULLIF((class_fills + 500) * nat_pay / nat_class_fills, 0)      AS promo_idx,
          (class_fills / NULLIF(burden, 0)) / NULLIF(nat_use, 0)              AS use_idx
   FROM nat n
   WHERE nat_fills > 0 AND nat_pay > 0
@@ -326,6 +330,7 @@ SELECT year, county_fips, product_id, company, class_id, class_fills, fills_30d,
        fills_30d / class_fills AS class_share, nat_share, share_idx, exp_pay, promo_idx,
        exp_pay - pay_usd AS gap_usd, use_idx,
        CASE WHEN class_fills < 500                 THEN 'small'
+            WHEN promo_idx BETWEEN 0.8 AND 1.25    THEN 'par'
             WHEN promo_idx < 1 AND share_idx < 1   THEN 'whitespace'
             WHEN promo_idx < 1                     THEN 'efficient'
             WHEN share_idx >= 1                    THEN 'stronghold'

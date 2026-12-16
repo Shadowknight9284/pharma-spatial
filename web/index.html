@@ -14,7 +14,8 @@
       <p class="sub">Promotion, sales and disease burden across U.S. counties · <span id="year">2024</span></p>
     </div>
     <nav class="tabs" role="tablist">
-      <button role="tab" data-tab="map" aria-selected="true">Map</button>
+      <button role="tab" data-tab="findings" aria-selected="true">Findings</button>
+      <button role="tab" data-tab="map" aria-selected="false">Map</button>
       <button role="tab" data-tab="gaps">Gaps</button>
       <button role="tab" data-tab="companies">Companies</button>
       <button role="tab" data-tab="indications">Indications</button>
@@ -25,7 +26,75 @@
 
   <main>
     <!-- MAP ---------------------------------------------------------- -->
-    <section id="tab-map" class="tab on">
+    <section id="tab-findings" class="tab on prose findings">
+      <p class="lede">What public data can say about how drug companies spend on promotion, and what they get
+        for it. Seven free sources (Medicare Part D/B prescriptions, CMS Open Payments, NPPES, FDA NDC, CDC
+        PLACES, CDC SVI, Census) are joined in PostGIS, modelled in Python, and drawn here for 3,100 counties,
+        about 1 million prescribers and {N} brands, 2022–2024.</p>
+
+      <div class="card finding">
+        <h2><span class="num">1</span> Promotion moves to the launch, and share follows</h2>
+        <p>In GLP-1 drugs for diabetes, Eli Lilly cut Trulicity promotion from <b>$1.9M to $39K</b> (2022 → 2024)
+          as it launched Mounjaro with <b>$9.9M in its first year</b>, about $226 per Medicare fill. Mounjaro went
+          from 0.4% to 22% of the class; Trulicity fell from 49% to 19%. Novo Nordisk cut Rybelsus from $13.1M
+          to $3.4M and Ozempic from $10.3M to $4.7M while Ozempic kept growing (36% → 53%).</p>
+        <div id="f-launch" class="mini-multiples"></div>
+        <p class="help">Top: share of the class's Medicare fills. Bottom: Open Payments promotion $. Same pattern elsewhere: Xarelto's promotion fell from $14.4M to $5.0M and its share from 25% to
+          21%; Dupixent's rose from $20.7M to $37.5M while its share rose from 66% to 71%.</p>
+        <p class="see"><a href="#" data-go="map" data-product="MOUNJARO">Mounjaro on the map →</a></p>
+      </div>
+
+      <div class="card finding">
+        <h2><span class="num">2</span> Paid prescribers write more of the drug, mostly because they were picked</h2>
+        <p>Compared with peers of the same specialty in the same county, prescribers paid for a drug give it a
+          bigger share of their prescriptions: up to +15 percentage points (Farxiga), +7 for Mounjaro, +2 for Eliquis. Following the <i>same</i> prescribers
+          from 2022 to 2024 shrinks that to almost nothing for Eliquis, Xarelto and Dupixent. Companies pay the
+          people who already prescribe the drug.</p>
+        <p>Two exceptions: <b>Mounjaro</b> (prescribers first paid in 2023 gained +2.9 points that year and +6.0
+          the next, with little movement before) and <b>Farxiga</b> (+2.5 / +3.3, though its 2024 group was already
+          rising before any payment).</p>
+        <p class="see"><a href="#" data-go="models" data-anchor="m7-card">Event study →</a></p>
+      </div>
+
+      <div class="card finding">
+        <h2><span class="num">3</span> Speaker fees mark the top prescribers</h2>
+        <p>Speaker-fee recipients give the drug 13 to 27 points more share than unpaid peers; meals alone go with
+          up to 15 points, rising with the number of meals. But speaker programs go to a small group that stays the
+          same year to year (a few dozen new speakers per drug per year), so the data can't separate what the fee
+          does from whom the company chose.</p>
+        <p class="see"><a href="#" data-go="models" data-anchor="m6-card">Payment types →</a></p>
+      </div>
+
+      <div class="card finding">
+        <h2><span class="num">4</span> Where the marketing gaps are</h2>
+        <p>For each drug, a county is <b>whitespace</b> when the drug gets less promotion than the size of its class
+          market would justify <i>and</i> sells below its national share there. In 2024 that covers 35% of the GLP-1
+          market for Mounjaro and 32% of the SGLT2 market for Farxiga. Bringing those counties up to each drug's
+          national promotion rate would take about <b>$6.1M</b> more for Dupixent, <b>$3.1M</b> for Mounjaro and
+          <b>$2.4M</b> for Jardiance. Mounjaro's whitespace sits mostly in the West and Northeast; it already wins
+          without much promotion across the South and Midwest.</p>
+        <p class="see"><a href="#" data-go="gaps">Gaps for every drug →</a></p>
+      </div>
+
+      <div class="card finding">
+        <h2><span class="num">5</span> Promotion follows sales and people, not disease or need</h2>
+        <p>Across counties, promotion per older resident tracks prescriptions and population. Disease prevalence
+          adds a little only for diabetes drugs; social vulnerability and income add nothing. Location matters on
+          its own: a Gaussian-process model finds promotion clustered at {GP_LOCAL} (metro areas and sales
+          territories) and {GP_REGION}, and adding location raises out-of-sample fit {GP_CV}.</p>
+        <p class="see"><a href="#" data-go="models" data-anchor="gp-card">Spatial model →</a></p>
+      </div>
+
+      <div class="card finding muted-card">
+        <h2>What this can't see</h2>
+        <p>Open Payments records meals, fees, consulting and travel, not sales-rep visits without a meal, free
+          samples or TV advertising, which are most of the spend. Medicare covers mostly people over 65, not
+          commercial insurance. Cost is before rebates. Everything here is an association unless stated; see
+          <a href="#" data-go="about">About the data</a>.</p>
+      </div>
+    </section>
+
+    <section id="tab-map" class="tab">
       <div class="controls">
         <label>Product
           <select id="product"></select>
@@ -72,8 +141,8 @@
     <section id="tab-gaps" class="tab">
       <p class="help">Where is each drug promoted less than its market size would justify, and where does it
         sell less than its national share? Every county with fills in the drug class is placed on two
-        indexes: <b>promotion vs market</b> (the drug's Open Payments dollars ÷ what it would get if promotion
-        followed class fills; 1 = proportional) and <b>share vs national</b> (the drug's share of class fills ÷
+        indexes: <b>promotion vs market</b> (the drug's Open Payments dollars per class fill in the county ÷ its
+        national rate; 1 = proportional, smoothed toward 1 for small counties) and <b>share vs national</b> (the drug's share of class fills ÷
         its national share; smoothed). Promotion here means Open Payments only: meals, speaker fees,
         consulting and travel, not rep visits, samples or TV ads.</p>
       <div class="card">
@@ -83,6 +152,7 @@
           <span class="pos ct">Contested</span> heavy promotion but losing share.
           <span class="pos sh">Stronghold</span> heavy promotion and winning.
           <span class="pos ef">Wins without promotion</span>.
+          <span class="pos par">Near par</span> promotion within 0.8–1.25× of the market rate.
           "Promotion to reach par" = extra dollars to bring the whitespace counties up to the product's
           national promotion rate. Click a row to load the product.</p>
         <div class="tblwrap"><table id="gap-sum" class="tbl"></table></div>

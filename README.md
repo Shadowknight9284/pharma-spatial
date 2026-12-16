@@ -1,9 +1,31 @@
 # pharma-spatial
 
-Where do pharma companies promote, where do their products sell, and how does
-that line up with disease burden? Built entirely from public data:
-CMS Medicare Part D / Part B prescribing, CMS Open Payments, NPPES, FDA NDC,
-CDC PLACES, CDC SVI, and the Census.
+[![ci](https://github.com/Shadowknight9284/pharma-spatial/actions/workflows/ci.yml/badge.svg)](https://github.com/Shadowknight9284/pharma-spatial/actions/workflows/ci.yml)
+
+**Where do drug companies promote, where do their drugs sell, and where are the gaps?**
+Seven free public datasets (Medicare Part D/B prescribing, CMS Open Payments, NPPES, FDA NDC,
+CDC PLACES, CDC SVI, Census) joined in PostGIS for ~1 million prescribers, 3,100 counties,
+26 brands in 5 drug classes, 2022–2024, then modelled (fixed effects, event study, spatial lag,
+Gaussian process) and drawn as an interactive site.
+
+**Live site: <https://shadowknight9284.github.io/pharma-spatial/>** (start with *Findings*)
+
+![Mounjaro marketing-gap map: whitespace, contested, stronghold and efficient counties](docs/gap-map.png)
+
+What it finds:
+
+* **Promotion moves to the launch, and share follows.** Lilly cut Trulicity promotion from
+  $1.9M to $39K (2022 → 2024) while launching Mounjaro at $9.9M, about $226 per Medicare fill in
+  year one. Mounjaro went from 0.4% to 22% of GLP-1 fills; Trulicity fell from 49% to 19%.
+* **Paid prescribers write more of the drug, mostly because they were picked.** Same-specialty,
+  same-county paid prescribers have up to +15 points more share; following the same prescribers
+  over three years removes most of that. Mounjaro is the clear exception (+2.9 then +6.0 points
+  after a first payment, flat before).
+* **Marketing whitespace is measurable.** A third of Mounjaro's and Farxiga's class market sits
+  in counties where they are under-promoted *and* under-sold; reaching par there would take about
+  $3.1M (Mounjaro) and $1.1M (Farxiga) more.
+* **Promotion follows sales and population, not disease burden or vulnerability**, and it is
+  clustered in space at the scale of metro areas / sales territories.
 
 Grain of the core cube: **company × product × indication × prescriber (HCP) × county × year**.
 
@@ -79,15 +101,17 @@ web/                    static, interactive site (D3): maps, company and indicat
 
 `web/` is a static site (plain HTML + D3 from a CDN, no build step) fed by
 `python -m pipeline.export_web`, which writes a few MB of county- and company-level JSON to
-`web/data/`. Nothing at prescriber (NPI) level is exported.
+`web/data/` (per-year county files under `web/data/y<year>/`). Nothing at prescriber (NPI)
+level is exported.
 
-* **Map**: any curated product, coloured by fills per 1,000 aged 65+, promotion $, promotion vs
+* **Findings**: the five main results in plain language, with links into the other tabs.
+* **Map**: any curated product and year (2022–2024), coloured by fills per 1,000 aged 65+, promotion $, promotion vs
   sales, promotion vs disease burden, class share, PLACES prevalence or SVI. Click a county for
   details; the linked scatter shows promotion share against sales share for every county.
 * **Gaps**: where each product is promoted less than its class market justifies, and where it
   sells below its national share (`mart.marketing_gap`). Counties are labelled whitespace (low
   promotion, low share), contested (heavy promotion, losing), stronghold (heavy promotion,
-  winning) or wins without promotion; a summary table covers every product, with the promotion
+  winning), wins without promotion, or near par (promotion within 0.8–1.25× of the market rate); a summary table covers every product, with the promotion
   needed to bring whitespace counties up to the product's national rate. The same layers, plus a
   class-level "use vs disease burden" (undertreated) index, are on the Map.
 * **Companies**: parent companies, Medicare gross cost vs drug-attributed promotion.
@@ -106,6 +130,10 @@ python -m analysis.models --year 2024   # ~10 s; needs `sql` (builds mart.npi_cl
 python -m analysis.gp --year 2024       # ~25 min on 16 CPU cores (exact GPs + 5-fold CV)
 pytest tests/                           # offline source-discovery tests
 ```
+
+CI (`.github/workflows/ci.yml`) runs the tests, then the whole `load → sql` pipeline on synthetic
+files with the real headers (`tests/make_synthetic.py`) against a throwaway PostGIS, and checks
+every layer (`tests/check_synthetic_db.py`).
 
 `analysis/models.py` writes `analysis/results/models.md` and `web/data/models.json` (Models tab).
 
@@ -128,13 +156,19 @@ Two years (M5, 2023 → 2024) shrink that a lot: within the same prescriber, sta
 with +0.6 pp for Farxiga (and stopping with -0.9 pp), and nothing detectable for Eliquis, Xarelto or
 Dupixent. Most of the cross-sectional gap is who gets paid (targeting), not a change after payment.
 
-By payment type (M6), speaker-fee prescribers have by far the highest share (+14 to +27 pp), and
+By payment type (M6), speaker-fee prescribers have by far the highest share (+13 to +27 pp), and
 share rises with the number of meals. But speaker fees go to a small, stable group: too few
 prescribers start on speaker fees from nothing to estimate, and meals-only prescribers who move up
 to speaker fees show a detectable gain only for Jardiance (+4.5 pp, wide CI).
 
+GLP-1s (added with 2022-2024 loaded): paid prescribers write more Mounjaro (+7.0 pp) and Ozempic
+(+5.1 pp). Over time Mounjaro's paid prescribers keep gaining (M5 +2.6 pp on starting payment) while
+Ozempic's lose share, consistent with Novo paying high-volume diabetes prescribers whose patients
+are moving to Mounjaro.
+
 The three-year event study (M7, 2022-2024) gives clean pre-trends and no effect for Eliquis and
-Xarelto. Farxiga's 2024 cohort was already rising before its first payment (2022 point -1.3 pp), so
+Xarelto. Mounjaro's 2023 cohort gains +2.9 pp in its first paid year and +6.0 pp the next, with a
+small pre-trend (-1.0 pp) in the 2024 cohort. Farxiga's 2024 cohort was already rising before its first payment (2022 point -1.3 pp), so
 part of its effect is companies picking up rising prescribers, though the 2023 cohort's +2.5 / +3.3 pp
 is larger than that trend. Jardiance's pre-period is not flat either, so its estimates are not
 credible as effects.
@@ -194,6 +228,10 @@ rerun `load --year 2024 && sql --year 2024` so the dimension tables and the webs
 ## Known limits
 
 * Medicare only (mostly 65+). There is no commercial or Medicaid prescriber-level data.
+* Wegovy and Zepbound (obesity) are heavily promoted but Part D did not cover weight loss in 2024,
+  so they are left out of the GLP-1 class.
+* The Gaps tab can only see Open Payments promotion: a county reached through rep visits, samples or
+  TV advertising can still look under-promoted.
 * CMS suppresses cells under 11 claims or beneficiaries, which undercounts rural HCPs and rare drugs.
 * Part D has no diagnoses, so indication is inferred from specialty.
 * TRx = claims. NRx/NBRx can't be observed in public data; claims per beneficiary is only a rough proxy.

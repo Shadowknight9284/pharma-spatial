@@ -155,6 +155,7 @@ SQL = {
                    'efficient',  sum(class_fills) FILTER (WHERE position = 'efficient')  / sum(class_fills),
                    'stronghold', sum(class_fills) FILTER (WHERE position = 'stronghold') / sum(class_fills),
                    'contested',  sum(class_fills) FILTER (WHERE position = 'contested')  / sum(class_fills),
+                   'par',        sum(class_fills) FILTER (WHERE position = 'par')        / sum(class_fills),
                    'small',      sum(class_fills) FILTER (WHERE position = 'small')      / sum(class_fills)) AS pos
           FROM mart.marketing_gap WHERE year = %(year)s GROUP BY 1, 2) x
     """,
