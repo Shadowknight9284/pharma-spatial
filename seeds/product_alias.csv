@@ -43,3 +43,15 @@ NUCALA,partb_hcpcs,J2182,exact
 FASENRA,partb_hcpcs,J0517,exact
 TEZSPIRE,partb_hcpcs,J2356,exact
 XOLAIR,partb_hcpcs,J2357,exact
+OZEMPIC,partd_brand,OZEMPIC,prefix
+OZEMPIC,op_name,OZEMPIC,prefix
+RYBELSUS,partd_brand,RYBELSUS,prefix
+RYBELSUS,op_name,RYBELSUS,prefix
+VICTOZA,partd_brand,VICTOZA,prefix
+VICTOZA,op_name,VICTOZA,prefix
+MOUNJARO,partd_brand,MOUNJARO,prefix
+MOUNJARO,op_name,MOUNJARO,prefix
+TRULICITY,partd_brand,TRULICITY,prefix
+TRULICITY,op_name,TRULICITY,prefix
+BYDUREON,partd_brand,BYDUREON,prefix
+BYDUREON,op_name,BYDUREON,prefix

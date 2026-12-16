@@ -1,0 +1,44 @@
+name: ci
+# Offline tests + the whole pipeline (load -> sql) on tiny synthetic files with the
+# real column headers, against a throwaway PostGIS. No downloads, ~1 minute.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: pharma
+          POSTGRES_PASSWORD: pharma
+          POSTGRES_DB: pharma
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pharma" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PHARMA_DSN: postgresql://pharma:pharma@localhost:5432/pharma
+      PHARMA_DATA_DIR: ${{ runner.temp }}/pharma_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - name: Offline source-discovery tests
+        run: pytest -q tests/
+      - name: Synthetic data
+        run: python tests/make_synthetic.py
+      - name: Load raw
+        run: python -m pipeline.run load --year 2024
+      - name: Build ref, core, mart, qa
+        run: python -m pipeline.run sql --year 2024
+      - name: Check every layer
+        run: python tests/check_synthetic_db.py
+      - name: Front-end parses
+        run: node -e "new Function(require('fs').readFileSync('web/app.js','utf8'))"

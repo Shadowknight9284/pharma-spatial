@@ -11,11 +11,12 @@ prescriber names leave the database.
     web/data/counties.geojson       simplified county polygons (PostGIS)
     web/data/states.geojson         state outlines (ST_Union of counties)
     web/data/county_base.json       population, SVI, income, PLACES prevalence
-    web/data/product/<ID>.json      county targeting metrics for one product
+    web/data/years.json             data years and per-year national totals per product
+    web/data/y<YEAR>/product/<ID>.json  county targeting metrics for one product (every year)
     web/data/indications.json       product x indication national totals
     web/data/companies.json         parent company: sales vs promotion
-    web/data/gap/<ID>.json          county marketing gap for one product (mart.marketing_gap)
-    web/data/gap_summary.json       national gap summary, one row per product
+    web/data/y<YEAR>/gap/<ID>.json      county marketing gap for one product (mart.marketing_gap)
+    web/data/y<YEAR>/gap_summary.json   national gap summary, one row per product
 """
 from __future__ import annotations
 
@@ -114,6 +115,16 @@ SQL = {
         FROM (SELECT product_id, indication, sum(fills_30d) f, sum(gross_cost) g, sum(pay_usd) p
               FROM mart.county_product_indication WHERE year = %(year)s GROUP BY 1, 2) x
     """,
+    "years": """
+        SELECT json_build_object(
+          'years', (SELECT json_agg(DISTINCT year ORDER BY year) FROM mart.targeting_index),
+          'totals', (SELECT json_object_agg(year, t) FROM (
+              SELECT year, json_object_agg(product_id, json_build_object(
+                       'fills_30d', round(fills), 'gross_cost', round(cost), 'pay_usd', round(pay), 'n_counties', n)) AS t
+              FROM (SELECT year, product_id, sum(fills_30d) fills, sum(gross_cost) cost, sum(pay_usd) pay, count(*) n
+                    FROM mart.targeting_index GROUP BY 1, 2) x
+              GROUP BY year) y))
+    """,
     "gap": """
         SELECT json_build_object(
           'id', %(pid)s::text,
@@ -184,12 +195,18 @@ def main(argv=None):
         write(OUT / "county_base.json", q(cur, "county_base"))
         write(OUT / "indications.json", q(cur, "indications", year=a.year))
         write(OUT / "companies.json", q(cur, "companies", year=a.year))
-        write(OUT / "gap_summary.json", q(cur, "gap_summary", year=a.year))
-        for p in meta["products"]:
-            write(OUT / "product" / f"{p['id']}.json", q(cur, "product", year=a.year, pid=p["id"]))
-            g = q(cur, "gap", year=a.year, pid=p["id"])
-            if g["fips"]:
-                write(OUT / "gap" / f"{p['id']}.json", g)
+        years = q(cur, "years")
+        write(OUT / "years.json", years)
+        for y in years["years"]:
+            yd = OUT / f"y{y}"
+            write(yd / "gap_summary.json", q(cur, "gap_summary", year=y))
+            for p in meta["products"]:
+                d = q(cur, "product", year=y, pid=p["id"])
+                if d["fips"]:
+                    write(yd / "product" / f"{p['id']}.json", d)
+                g = q(cur, "gap", year=y, pid=p["id"])
+                if g["fips"]:
+                    write(yd / "gap" / f"{p['id']}.json", g)
 
 
 if __name__ == "__main__":

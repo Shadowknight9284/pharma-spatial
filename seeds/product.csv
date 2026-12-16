@@ -19,3 +19,9 @@ BASAGLAR,Basaglar,insulin glargine,Eli Lilly,BASAL_INSULIN,D,diabetes,
 REZVOGLAR,Rezvoglar,insulin glargine-aglr,Eli Lilly,BASAL_INSULIN,D,diabetes,
 SEMGLEE,Semglee,insulin glargine-yfgn,Biocon/Viatris,BASAL_INSULIN,D,diabetes,
 TRESIBA,Tresiba,insulin degludec,Novo Nordisk,BASAL_INSULIN,D,diabetes,
+OZEMPIC,Ozempic,semaglutide,Novo Nordisk,GLP1,D,t2d,Weekly injection
+RYBELSUS,Rybelsus,oral semaglutide,Novo Nordisk,GLP1,D,t2d,Daily tablet
+VICTOZA,Victoza,liraglutide,Novo Nordisk,GLP1,D,t2d,Generic liraglutide from mid-2024; Part D lists 2-PAK and 3-PAK
+MOUNJARO,Mounjaro,tirzepatide,Eli Lilly,GLP1,D,t2d,Dual GIP/GLP-1; US launch June 2022
+TRULICITY,Trulicity,dulaglutide,Eli Lilly,GLP1,D,t2d,
+BYDUREON,Bydureon BCise,exenatide extended-release,AstraZeneca,GLP1,D,t2d,

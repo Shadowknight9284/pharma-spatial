@@ -40,3 +40,9 @@ JARDIANCE,Advanced Heart Failure and Transplant Cardiology,heart_failure,1
 FARXIGA,Interventional Cardiology,heart_failure,1
 FARXIGA,Clinical Cardiac Electrophysiology,heart_failure,1
 FARXIGA,Advanced Heart Failure and Transplant Cardiology,heart_failure,1
+OZEMPIC,*,t2d,1
+RYBELSUS,*,t2d,1
+VICTOZA,*,t2d,1
+MOUNJARO,*,t2d,1
+TRULICITY,*,t2d,1
+BYDUREON,*,t2d,1

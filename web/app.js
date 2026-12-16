@@ -9,6 +9,7 @@ const PREV_BY_CLASS = {           // PLACES measure shown as "disease prevalence
   T2_BIOLOGIC: ["asthma", "Current asthma, adults %"],
   DOAC: ["chd", "Coronary heart disease, adults % (AF not in PLACES)"],
   SGLT2: ["diabetes", "Diagnosed diabetes, adults %"],
+  GLP1: ["diabetes", "Diagnosed diabetes, adults %"],
   BASAL_INSULIN: ["diabetes", "Diagnosed diabetes, adults %"],
 };
 
@@ -75,8 +76,8 @@ Promise.all([
   d3.json(D + "indications.json"), d3.json(D + "companies.json"),
   d3.json(D + "models.json").catch(() => null),
   d3.json(D + "gp.json").catch(() => null),
-  d3.json(D + "gap_summary.json").catch(() => null),
-]).then(([meta, base, geo, states, ind, cos, models, gp, gapSum]) => {
+  d3.json(D + "years.json").catch(() => null),
+]).then(async ([meta, base, geo, states, ind, cos, models, gp, years]) => {
   S.meta = meta; S.base = base;
   base.fips.forEach((f, i) => S.baseIdx.set(f, i));
   geo.features = geo.features.filter(f => !NON_CONUS_SKIP.has(f.id.slice(0, 2)));
@@ -86,8 +87,14 @@ Promise.all([
   initTabs(); initControls(); initMap(); renderAbout(); renderCompanies(cos); renderIndications(ind);
   if (models) S.models = { ...models, gp }; else d3.select('[data-tab="models"]').remove();
   if (!gp) d3.select("#gp-card").remove();
-  S.gapSum = gapSum;
-  if (!gapSum) d3.select('[data-tab="gaps"]').remove();
+  S.years = years || { years: [meta.year], totals: {} };
+  S.year = meta.year;
+  if (S.years.years.length > 1) d3.select("#year").text(`${d3.min(S.years.years)}–${d3.max(S.years.years)}`);
+  d3.selectAll(".year-sel").selectAll("option").data(S.years.years.slice().reverse()).join("option")
+    .attr("value", d => d).text(d => d);
+  d3.selectAll(".year-sel").property("value", S.year).on("change", e => setYear(+e.target.value));
+  await loadGapSummary();
+  if (!S.gapSum) d3.select('[data-tab="gaps"]').remove();
   selectProduct(meta.products.find(p => p.id === "DUPIXENT") ? "DUPIXENT" : meta.products[0].id);
 }).catch(err => {
   d3.select("main").insert("p", ":first-child").attr("class", "card")
@@ -124,18 +131,33 @@ function initControls() {
   d3.select("#evidence").on("change", paint);
 }
 
+async function loadGapSummary() {
+  S.gapSum = await d3.json(`${D}y${S.year}/gap_summary.json`).catch(() => null);
+}
+
+async function setYear(y) {
+  S.year = y;
+  d3.selectAll(".year-sel").property("value", y);
+  await loadGapSummary();
+  if (S.cur) await selectProduct(S.cur.id);
+}
+
+const EMPTY = { fips: [], fills: [], cost: [], pay: [], n_pay: [], n_hcp: [], per1k65: [], tvs: [], tvb: [], share: [], ok: [] };
 async function selectProduct(id) {
   d3.selectAll("#product, #gap-product").property("value", id);
-  if (!S.prod.has(id)) {
-    const [p, g] = await Promise.all([d3.json(D + "product/" + id + ".json"),
-                                      S.gapSum ? d3.json(D + "gap/" + id + ".json").catch(() => null) : null]);
+  const key = `${S.year}:${id}`;
+  if (!S.prod.has(key)) {
+    const [p, g] = await Promise.all([
+      d3.json(`${D}y${S.year}/product/${id}.json`).catch(() => ({ ...EMPTY, id })),
+      d3.json(`${D}y${S.year}/gap/${id}.json`).catch(() => null)]);
     p.idx = new Map(p.fips.map((f, i) => [f, i]));
     if (g) g.idx = new Map(g.fips.map((f, i) => [f, i]));
     p.gap = g;
-    S.prod.set(id, p);
+    S.prod.set(key, p);
   }
-  S.cur = S.meta.products.find(p => p.id === id);
-  S.cur.data = S.prod.get(id);
+  const base = S.meta.products.find(p => p.id === id);
+  const tot = (S.years.totals[S.year] || {})[id] || { fills_30d: 0, gross_cost: 0, pay_usd: 0, n_counties: 0 };
+  S.cur = { ...base, ...tot, data: S.prod.get(key) };
   S.cur.gap = S.cur.data.gap;
   renderKpis(); paint(); renderScatter(); renderTop(); renderDetail(); renderGaps();
 }
@@ -532,7 +554,7 @@ function renderModels(M) {
     `Payments naming a rival go with a lower share for every product (e.g. ` +
     M.m1.map(r => `${brand(r.product)} ${r.rival_pp_per_log.toFixed(1)}`).join(", ") + " pp per log $).");
   const cls = c => (S.meta.products.find(p => p.class === c) || { class_name: c }).class_name;
-  const short = { DOAC: "DOACs", SGLT2: "SGLT2", T2_BIOLOGIC: "T2 biologics", BASAL_INSULIN: "Basal insulin" };
+  const short = { DOAC: "DOACs", SGLT2: "SGLT2", GLP1: "GLP-1", T2_BIOLOGIC: "T2 biologics", BASAL_INSULIN: "Basal insulin" };
   coefPlot("#m2", M.m2.map(r => ({ ...r, name: short[r.class] || r.class })),
     { label: "name", est: "beta", lo: "lo", hi: "hi", unit: "" });
   const t = d3.select("#m3").html("");
@@ -547,7 +569,7 @@ function renderModels(M) {
     `<td>${cls(r.class)}</td>${cell(r.coef.prev_z.lag, r.coef.prev_z.lag_se)}${cell(r.coef.svi_z.lag, r.coef.svi_z.lag_se)}` +
     `${cell(r.coef.log_fills_pc.lag, r.coef.log_fills_pc.lag_se)}${cell(r.rho, r.rho_se)}`);
   d3.select("#m3-note").text("Coefficients on log promotion per 1,000 aged 65+. ns = not significant at 5%. " +
-    "Burden: diabetes (SGLT2), coronary heart disease (DOAC, AF is not in PLACES), asthma (T2 biologics).");
+    "Burden: diabetes (SGLT2, GLP-1), coronary heart disease (DOAC, AF is not in PLACES), asthma (T2 biologics).");
   if (M.m5 && M.m5.length) {
     coefPlot("#m5", M.m5.map(r => ({ name: brand(r.product), est: r.started.est, lo: r.started.lo, hi: r.started.hi })),
       { label: "name", est: "est", lo: "lo", hi: "hi", unit: " pp" });
@@ -562,6 +584,7 @@ function renderModels(M) {
 
 const sgn = (v, d = 1) => (v > 0 ? "+" : "") + v.toFixed(d);
 const ciCell = (c, d = 1) => {
+  if (!c) return '<td class="muted" title="too few prescribers to estimate">–</td>';
   const sig = c.lo > 0 || c.hi < 0;
   return `<td class="${sig ? "sig" : "muted"}" title="95% CI ${sgn(c.lo, d)} to ${sgn(c.hi, d)}">${sgn(c.est, d)}${sig ? "" : '<small class="ns"> ns</small>'}</td>`;
 };
@@ -575,7 +598,7 @@ function renderM6(R, brand) {
     (r.start && r.start.meals_only ? ciCell(r.start.meals_only, 2) : "<td>–</td>"));
   const nsp = R.map(r => r.upgrade ? r.upgrade.n.became_speaker : null).filter(v => v != null);
   d3.select("#m6-note").text(
-    "Speaker fees go with the biggest gaps (" + R.map(r => `${brand(r.product)} ${sgn(r.cross.speaker.est)}`).join(", ") +
+    "Speaker fees go with the biggest gaps (" + R.filter(r => r.cross.speaker).map(r => `${brand(r.product)} ${sgn(r.cross.speaker.est)}`).join(", ") +
     " pp), but they go to a small, stable group of top prescribers: " +
     (nsp.length ? `only ${d3.min(nsp)}–${d3.max(nsp)} meals-only prescribers per product moved up to speaker fees in a year, ` : "") +
     "too few to tell selection from effect. New meals (prescribers who started getting meals this year) go with little " +
@@ -625,7 +648,7 @@ function renderM7(R, brand) {
 }
 
 // ---------------------------------------------------------------- M4: Gaussian process
-const GP_SHORT = { DOAC: "DOACs (blood thinners)", SGLT2: "SGLT2 (diabetes/heart)", T2_BIOLOGIC: "T2 biologics (asthma/eczema)" };
+const GP_SHORT = { DOAC: "DOACs (blood thinners)", SGLT2: "SGLT2 (diabetes/heart)", GLP1: "GLP-1 (diabetes)", T2_BIOLOGIC: "T2 biologics (asthma/eczema)" };
 const GP_COV = { log_fills_pc: "Sales (fills per 1k 65+)", prev: "Disease prevalence (%)", svi: "SVI",
                  log_income: "Median income", log_pop: "Population" };
 const GP_CV = [["linear", "Linear (covariates)"], ["gp_cov", "GP covariates"], ["gp_space", "GP location"],

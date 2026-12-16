@@ -39,9 +39,10 @@ DSN = os.environ.get("PHARMA_DSN", "postgresql://pharma:pharma@localhost:5432/ph
 OUT_MD = ROOT / "analysis" / "results" / "models.md"
 OUT_JSON = ROOT / "web" / "data" / "models.json"
 
-M1_PRODUCTS = ["ELIQUIS", "XARELTO", "JARDIANCE", "FARXIGA", "DUPIXENT"]
+M1_PRODUCTS = ["ELIQUIS", "XARELTO", "JARDIANCE", "FARXIGA", "OZEMPIC", "MOUNJARO", "TRULICITY", "DUPIXENT"]
 M3_CLASSES = {  # class -> (PLACES measure used as burden, label)
     "SGLT2": ("DIABETES", "diabetes prevalence"),
+    "GLP1": ("DIABETES", "diabetes prevalence"),
     "DOAC": ("CHD", "coronary heart disease prevalence (AF not in PLACES)"),
     "T2_BIOLOGIC": ("CASTHMA", "asthma prevalence"),
 }
@@ -116,7 +117,7 @@ def m2(conn, year):
         SELECT county_fips, product_id, class_id, class_share, pay_usd, class_pay, class_fills
         FROM t
         WHERE class_pay >= 1000 AND class_fills >= 500
-          AND class_id IN ('DOAC', 'SGLT2', 'T2_BIOLOGIC')
+          AND class_id IN ('DOAC', 'SGLT2', 'GLP1', 'T2_BIOLOGIC')
     """, y=year)
     num(df, ["class_share", "pay_usd", "class_pay", "class_fills"])
     df["sov"] = df.pay_usd.fillna(0) / df.class_pay
@@ -273,7 +274,9 @@ def m6(conn, year):
                       vcov={"CRV1": "county_fips"}).tidy()
         t2 = pf.feols(f"share_pp ~ meals_1 + meals_2_4 + meals_5_9 + meals_10p + other_nonmeal + speaker + {ctl}",
                       data=df, vcov={"CRV1": "county_fips"}).tidy()
-        g = lambda t, k: {"est": float(t.loc[k, "Estimate"]), "lo": float(t.loc[k, "2.5%"]), "hi": float(t.loc[k, "97.5%"])}
+        # None when the group is empty or too small (a product barely promoted that year)
+        g = lambda t, k, data=df: ({"est": float(t.loc[k, "Estimate"]), "lo": float(t.loc[k, "2.5%"]),
+                                    "hi": float(t.loc[k, "97.5%"])} if k in t.index and data[k].sum() >= MIN_GROUP else None)
         row = {"product": pid, "n_npi": int(len(df)),
                "n": {"meals_only": int(me.sum()), "other_nonmeal": int(ot.sum()), "speaker": int(sp.sum())},
                "cross": {k: g(t1, k) for k in ["meals_only", "other_nonmeal", "speaker"]},
@@ -289,7 +292,7 @@ def m6(conn, year):
                           " | specialty + county_fips", data=d, vcov={"CRV1": "county_fips"}).tidy()
             ns = {k: int(d[k].sum()) for k in ["meals_only", "other_nonmeal", "speaker"]}
             row["start"] = {"n_npi": int(len(d)), "n": ns,
-                            **{k: g(t3, k) for k in ns if k in t3.index and ns[k] >= MIN_GROUP}}
+                            **{k: g(t3, k, d) for k in ns if k in t3.index and ns[k] >= MIN_GROUP}}
         # upgrade: prescribers who got meals only in year-1; did moving up to speaker fees change share
         # more than staying on meals? (reference = still meals only; 'dropped' = no payment this year)
         sp0, ot0, me0 = _ptype(df, "0")
@@ -306,11 +309,10 @@ def m6(conn, year):
                 t4 = pf.feols("d_share_pp ~ became_speaker + dropped + d_log_rival + d_log_class"
                               " | specialty + county_fips", data=u, vcov={"CRV1": "county_fips"}).tidy()
                 row["upgrade"] = {"n_npi": int(len(u)), "n": nu,
-                                  "became_speaker": g(t4, "became_speaker"), "dropped": g(t4, "dropped")}
+                                  "became_speaker": g(t4, "became_speaker", u), "dropped": g(t4, "dropped", u)}
         out.append(row)
-        c = row["cross"]
-        print(f"  M6 {pid}: meals {c['meals_only']['est']:+.1f} other {c['other_nonmeal']['est']:+.1f} "
-              f"speaker {c['speaker']['est']:+.1f} pp" + (f" | upgrade->speaker n={row['upgrade']['n']['became_speaker']}"
+        c = {k: (f"{v['est']:+.1f}" if v else "n/a") for k, v in row["cross"].items()}
+        print(f"  M6 {pid}: meals {c['meals_only']} other {c['other_nonmeal']} speaker {c['speaker']} pp" + (f" | upgrade->speaker n={row['upgrade']['n']['became_speaker']}"
               if row["upgrade"] else ""))
     return out
 
@@ -372,6 +374,11 @@ def m7(conn, year):
 # ---------------------------------------------------------------- report
 def ci(b, lo, hi, d=2):
     return f"{b:+.{d}f} [{lo:+.{d}f}, {hi:+.{d}f}]"
+
+
+def cid(c, d=2):
+    """ci() from an {est, lo, hi} dict; '–' when the group was too small to estimate."""
+    return "–" if not c else ci(c["est"], c["lo"], c["hi"], d)
 
 
 def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
@@ -449,12 +456,12 @@ def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
         for r in r6:
             n, c = r["n"], r["cross"]
             L.append(f"| {r['product']} | {n['meals_only']:,} | {n['other_nonmeal']:,} | {n['speaker']:,} | "
-                     + " | ".join(ci(c[k]['est'], c[k]['lo'], c[k]['hi'], 1) for k in ["meals_only", "other_nonmeal", "speaker"]) + " |")
+                     + " | ".join(cid(c[k], 1) for k in ["meals_only", "other_nonmeal", "speaker"]) + " |")
         L += ["", "**Meal dose** (meals-only prescribers, by number of meals naming the product; pp vs unpaid):", "",
               "| Product | 1 meal | 2-4 | 5-9 | 10+ |", "|---|---:|---:|---:|---:|"]
         for r in r6:
             m = r["meal_dose"]
-            L.append(f"| {r['product']} | " + " | ".join(ci(m[k]['est'], m[k]['lo'], m[k]['hi'], 1)
+            L.append(f"| {r['product']} | " + " | ".join(cid(m[k], 1)
                                                        for k in ["meals_1", "meals_2_4", "meals_5_9", "meals_10p"]) + " |")
         L += ["", f"**Started receiving, {year - 1} → {year}** (prescribers unpaid for the product in {year - 1}; "
               "change in share, pp vs those still unpaid):", "",
@@ -506,6 +513,8 @@ def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
           "* M1-M3 are one-year cross-sections: promotion is targeted at existing high prescribers "
           "(reverse causality). M5 compares the same prescriber across two years, which removes fixed "
           "differences between prescribers but not companies targeting prescribers whose use is already rising.",
+          "* M7 tests that directly: Farxiga's 2024 cohort was already rising in 2022, before its first payment, "
+          "so part of its effect is targeting of rising prescribers; Jardiance's pre-period is not flat either.",
           "* Medicare Part D only; CMS suppresses cells under 11 claims; indication is inferred.",
           "* Open Payments excludes rep detailing without a transfer of value, samples and DTC ads.",
           "* M3's burden proxies are imperfect (no AF in PLACES; DOAC uses coronary heart disease).", ""]

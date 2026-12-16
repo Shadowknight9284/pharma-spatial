@@ -344,6 +344,13 @@ SELECT core.cur_year(),
        e.product_id
 FROM expanded e;
 
+-- Earlier years keep the product match from when they were loaded. When the curated
+-- product list grows, re-sync them from core.drug (rebuilt from the current seeds).
+UPDATE core.payment_fact f SET product_id = d.product_id
+FROM core.drug d
+WHERE f.year <> core.cur_year() AND d.brand_key = f.brand_key
+  AND d.product_id IS NOT NULL AND f.product_id IS DISTINCT FROM d.product_id;
+
 CREATE INDEX IF NOT EXISTS pay_npi_idx   ON core.payment_fact (year, npi);
 CREATE INDEX IF NOT EXISTS pay_brand_idx ON core.payment_fact (year, brand_key);
 CREATE INDEX IF NOT EXISTS pay_prod_idx  ON core.payment_fact (year, product_id);

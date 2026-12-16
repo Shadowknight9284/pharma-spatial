@@ -30,6 +30,9 @@
         <label>Product
           <select id="product"></select>
         </label>
+        <label>Year
+          <select class="year-sel" aria-label="Data year"></select>
+        </label>
         <label>Color counties by
           <select id="metric"></select>
         </label>
@@ -86,6 +89,7 @@
       </div>
       <div class="controls">
         <label>Product <select id="gap-product"></select></label>
+        <label>Year <select class="year-sel" aria-label="Data year"></select></label>
         <button type="button" id="gap-tomap" class="btn">Show on map →</button>
       </div>
       <div class="grid2">
@@ -251,7 +255,17 @@
           (Dupixent's prescriber file covers ~83% of its Part D spend; Eliquis ~96%).</li>
         <li>Indication is inferred from specialty, not observed.</li>
         <li>Gross cost is before rebates. Open Payments excludes rep salaries, samples and DTC advertising.</li>
-        <li>Promotion targets high prescribers, so none of these associations are causal.</li>
+        <li>Promotion targets high prescribers, so none of these associations are causal. The three-year event
+          study shows it directly: Farxiga's 2024 cohort was already gaining share in 2022, a year before its first
+          payment, so part of Farxiga's apparent effect is companies picking up prescribers who were already
+          switching. Jardiance's pre-period is not flat either.</li>
+        <li>"Promotion" means Open Payments transfers of value (meals, speaker and consulting fees, travel). Rep
+          visits without a meal, samples and TV advertising are not public, so the Gaps tab can call a county
+          under-promoted when it is reached through those channels.</li>
+        <li>Wegovy and Zepbound (obesity) are heavily promoted but barely appear in Part D, which did not cover
+          weight loss in 2024, so they are left out of the GLP-1 class.</li>
+        <li>Kentucky has no diabetes, heart disease or asthma estimates in the current CDC PLACES release, so it
+          drops out of the disease-burden measures and models M3/M4.</li>
         <li>Puerto Rico is drawn as an inset. Other territories have no ACS/PLACES coverage and are not shown.</li>
       </ul>
 

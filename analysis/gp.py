@@ -263,7 +263,39 @@ def run_class(conn, year, cls, measure, mlabel):
 
 
 # ------------------------------------------------------------------ report
-def report(year, res):
+def stability(res, prev):
+    """Compare this run with an earlier year's (analysis/results/gp_<year>.json): same model, other data."""
+    if not prev:
+        return [], None
+    old = {r["class"]: r for r in prev["classes"]}
+    rows = []
+    for r in res:
+        o = old.get(r["class"])
+        if not o:
+            continue
+        a = {f: v for f, v in r["space_effect"].items()}
+        b = {f: v for f, v in o["space_effect"].items()}
+        common = sorted(set(a) & set(b))
+        corr = float(np.corrcoef([a[f] for f in common], [b[f] for f in common])[0, 1]) if len(common) > 10 else None
+        rows.append({"class": r["class"], "year0": prev["year"], "n_common": len(common), "space_corr": corr,
+                     "range_km": r["range_km"], "range_km0": o["range_km"],
+                     "cv": r["cv"]["gp_both"]["r2"], "cv0": o["cv"]["gp_both"]["r2"],
+                     "cv_lin": r["cv"]["linear"]["r2"], "cv_lin0": o["cv"]["linear"]["r2"]})
+    y0 = prev["year"]
+    L = [f"## Stability: {y0} vs this year", "",
+         "Same model refit on the other year's data. The spatial-effect correlation compares the location part of "
+         "promotion county by county.", "",
+         f"| Class | Range local / regional km ({y0}) | (this year) | CV R² linear → GP ({y0}) | (this year) | Spatial effect correlation |",
+         "|---|---:|---:|---:|---:|---:|"]
+    for x in rows:
+        L.append(f"| {x['class']} | {x['range_km0']['local']:,.0f} / {x['range_km0']['regional']:,.0f} "
+                 f"| {x['range_km']['local']:,.0f} / {x['range_km']['regional']:,.0f} "
+                 f"| {x['cv_lin0']:.2f} → {x['cv0']:.2f} | {x['cv_lin']:.2f} → {x['cv']:.2f} "
+                 f"| {'–' if x['space_corr'] is None else format(x['space_corr'], '.2f')} |")
+    return L + [""], rows
+
+
+def report(year, res, stab=()):
     L = [f"# M4. Gaussian-process model — {year}", "",
          f"_Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `python -m analysis.gp`._", "",
          "Outcome: log(1 + class promotion $ per 1,000 residents aged 65+), contiguous-US counties with >= 1,000 "
@@ -302,13 +334,17 @@ def report(year, res):
           "* The spatial range says how far that structure reaches: a few hundred km looks like metro areas / "
           "territories; thousands of km looks like regional differences.",
           "* Kentucky is missing: the current CDC PLACES release has no diabetes, CHD or asthma estimates for it.", ""]
-    return "\n".join(L)
+    return "\n".join(L + list(stab))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--year", type=int, default=2024)
     ap.add_argument("--classes", nargs="*", default=list(M3_CLASSES))
+    ap.add_argument("--compare", type=int, default=None,
+                    help="earlier year already run with --archive, for a stability section")
+    ap.add_argument("--archive", action="store_true",
+                    help="write analysis/results/gp_<year>.{md,json} only (leave the website's gp.json alone)")
     a = ap.parse_args(argv)
     torch, _ = _torch()
     torch.set_num_threads(8)
@@ -317,8 +353,18 @@ def main(argv=None):
         for cls in a.classes:
             measure, mlabel = M3_CLASSES[cls]
             res.append(run_class(conn, a.year, cls, measure, mlabel))
-    OUT_MD.write_text(report(a.year, res))
-    OUT_JSON.write_text(json.dumps({"year": a.year, "classes": res}, separators=(",", ":")))
+    if a.archive:
+        md, js = OUT_MD.with_name(f"gp_{a.year}.md"), OUT_MD.with_name(f"gp_{a.year}.json")
+        md.write_text(report(a.year, res))
+        js.write_text(json.dumps({"year": a.year, "classes": [{k: v for k, v in r.items() if k != "curves"} for r in res]},
+                                 separators=(",", ":")))
+        print(f"wrote {md.relative_to(ROOT)} and {js.relative_to(ROOT)}")
+        return
+    prev_path = OUT_MD.with_name(f"gp_{a.compare}.json") if a.compare else None
+    prev = json.loads(prev_path.read_text()) if prev_path and prev_path.exists() else None
+    stab, stab_rows = stability(res, prev)
+    OUT_MD.write_text(report(a.year, res, stab))
+    OUT_JSON.write_text(json.dumps({"year": a.year, "classes": res, "stability": stab_rows}, separators=(",", ":")))
     print(f"wrote {OUT_MD.relative_to(ROOT)} and {OUT_JSON.relative_to(ROOT)}")
 
 
