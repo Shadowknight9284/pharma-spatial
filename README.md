@@ -173,12 +173,14 @@ part of its effect is companies picking up rising prescribers, though the 2023 c
 is larger than that trend. Jardiance's pre-period is not flat either, so its estimates are not
 credible as effects.
 
-The GP (M4) finds two spatial scales in county promotion for SGLT2s and DOACs, a local one
-(~100-130 km: metro areas / territories) and a regional one (~1,800-2,300 km); T2 biologics show only
-broad structure (both scales 600+ km, together ~4% of variance). Location adds real out-of-sample fit over the
-covariates alone (CV R² 0.54 → 0.62 for SGLT2, 0.51 → 0.58 for DOACs, 0.57 → 0.61 for T2 biologics),
-removing the leftover spatial clustering in the errors (Moran's I 0.22 → -0.05 for SGLT2). Sales and
-population carry most of the covariate signal; prevalence, SVI and income curves are nearly flat.
+The GP (M4) finds two spatial scales in county promotion for SGLT2s, DOACs and GLP-1s, a local one
+(~100-150 km: metro areas / territories) and a regional one (~1,300-2,300 km); T2 biologics show only
+broad structure (~4% of variance). Location adds real out-of-sample fit over the covariates alone
+(CV R² 0.51 → 0.62 for SGLT2, 0.42 → 0.57 for GLP-1, 0.48 → 0.58 for DOACs, 0.55 → 0.60 for T2
+biologics), removing the leftover spatial clustering in the errors. Sales and population carry most
+of the covariate signal; prevalence, SVI and income curves are nearly flat. Refit on 2023
+(`python -m analysis.gp --year 2023 --archive`, then `--year 2024 --compare 2023`), the fit gains are
+the same and the county-level location effect correlates 0.88-0.94 across years.
 
 To load earlier years: `python -m pipeline.run all --year 2023` (and `--year 2022` for M7), then
 rerun `load --year 2024 && sql --year 2024` so the dimension tables and the website describe 2024

@@ -791,7 +791,15 @@ function gpCV(r) {
   g.append("text").attr("class", "lbl").attr("x", d => x(d.r2) + 6).attr("y", d => y(d.l) + y.bandwidth() / 2 + 4).text(d => d.r2.toFixed(2));
   const a = r.cv.linear, b = r.cv.gp_both;
   d3.select("#gp-cv-note").text(`Leftover spatial clustering in the errors (Moran's I): ${a.moran_I.toFixed(2)} for the linear model, ` +
-    `${b.moran_I.toFixed(2)} for GP location + covariates. Closer to 0 = the location terms soaked up the geographic pattern.`);
+    `${b.moran_I.toFixed(2)} for GP location + covariates. Closer to 0 = the location terms soaked up the geographic pattern.` +
+    stabilityNote(r.class));
+}
+
+function stabilityNote(cls) {
+  const st = ((S.models && S.models.gp && S.models.gp.stability) || []).find(x => x.class === cls);
+  if (!st || st.space_corr == null) return "";
+  return ` Refit on ${st.year0} data: CV R² ${st.cv_lin0.toFixed(2)} → ${st.cv0.toFixed(2)}, and the location effect ` +
+    `correlates ${st.space_corr.toFixed(2)} county by county with this year's, so the pattern is stable.`;
 }
 
 function gpCurves(r) {
