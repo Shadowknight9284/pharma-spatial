@@ -66,7 +66,8 @@ sql/00_schemas.sql      raw/ref/core/mart/qa schemas + helpers (num, norm_name, 
 sql/10_ref.sql          curated mapping tables
 sql/20_core.sql         prescriber, county, drug, rx_fact, payment_fact
 sql/30_mart.sql         npi_brand_year, county_brand_year, npi_product_indication,
-                        county_product_indication, targeting_index, v_model_input
+                        county_product_indication, targeting_index, marketing_gap,
+                        v_model_input
 sql/40_qa.sql           qa.checks + worklists for the manual mapping
 sql/examples/           starter analysis queries
 seeds/*.csv             the hand-made mappings (start here when adding products)
@@ -83,6 +84,12 @@ web/                    static, interactive site (D3): maps, company and indicat
 * **Map**: any curated product, coloured by fills per 1,000 aged 65+, promotion $, promotion vs
   sales, promotion vs disease burden, class share, PLACES prevalence or SVI. Click a county for
   details; the linked scatter shows promotion share against sales share for every county.
+* **Gaps**: where each product is promoted less than its class market justifies, and where it
+  sells below its national share (`mart.marketing_gap`). Counties are labelled whitespace (low
+  promotion, low share), contested (heavy promotion, losing), stronghold (heavy promotion,
+  winning) or wins without promotion; a summary table covers every product, with the promotion
+  needed to bring whitespace counties up to the product's national rate. The same layers, plus a
+  class-level "use vs disease burden" (undertreated) index, are on the Map.
 * **Companies**: parent companies, Medicare gross cost vs drug-attributed promotion.
 * **Indications**: each product's fills, cost and promotion split by inferred indication.
 * **About**: method, caveats and this build's `qa.checks`.

@@ -14,6 +14,8 @@ prescriber names leave the database.
     web/data/product/<ID>.json      county targeting metrics for one product
     web/data/indications.json       product x indication national totals
     web/data/companies.json         parent company: sales vs promotion
+    web/data/gap/<ID>.json          county marketing gap for one product (mart.marketing_gap)
+    web/data/gap_summary.json       national gap summary, one row per product
 """
 from __future__ import annotations
 
@@ -112,6 +114,39 @@ SQL = {
         FROM (SELECT product_id, indication, sum(fills_30d) f, sum(gross_cost) g, sum(pay_usd) p
               FROM mart.county_product_indication WHERE year = %(year)s GROUP BY 1, 2) x
     """,
+    "gap": """
+        SELECT json_build_object(
+          'id', %(pid)s::text,
+          'fips',  json_agg(county_fips ORDER BY county_fips),
+          'pos',   json_agg(position ORDER BY county_fips),
+          'cfill', json_agg(round(class_fills) ORDER BY county_fips),
+          'fills', json_agg(round(fills_30d) ORDER BY county_fips),
+          'pay',   json_agg(round(pay_usd) ORDER BY county_fips),
+          'share', json_agg(round(class_share, 4) ORDER BY county_fips),
+          'sidx',  json_agg(round(share_idx, 3) ORDER BY county_fips),
+          'pidx',  json_agg(round(promo_idx, 3) ORDER BY county_fips),
+          'gap',   json_agg(round(gap_usd) ORDER BY county_fips),
+          'use',   json_agg(round(use_idx, 3) ORDER BY county_fips))
+        FROM mart.marketing_gap WHERE year = %(year)s AND product_id = %(pid)s
+    """,
+    "gap_summary": """
+        SELECT json_agg(json_build_object(
+                 'id', product_id, 'class', class_id, 'nat_share', round(nat_share, 4),
+                 'mkt', round(mkt), 'n', n,
+                 'pos', pos, 'gap_ws', round(gap_ws), 'pay', round(pay))
+               ORDER BY class_id, mkt_prod DESC)
+        FROM (
+          SELECT product_id, class_id, max(nat_share) AS nat_share,
+                 sum(class_fills) AS mkt, sum(fills_30d) AS mkt_prod, count(*) AS n, sum(pay_usd) AS pay,
+                 sum(gap_usd) FILTER (WHERE position = 'whitespace') AS gap_ws,
+                 json_build_object(
+                   'whitespace', sum(class_fills) FILTER (WHERE position = 'whitespace') / sum(class_fills),
+                   'efficient',  sum(class_fills) FILTER (WHERE position = 'efficient')  / sum(class_fills),
+                   'stronghold', sum(class_fills) FILTER (WHERE position = 'stronghold') / sum(class_fills),
+                   'contested',  sum(class_fills) FILTER (WHERE position = 'contested')  / sum(class_fills),
+                   'small',      sum(class_fills) FILTER (WHERE position = 'small')      / sum(class_fills)) AS pos
+          FROM mart.marketing_gap WHERE year = %(year)s GROUP BY 1, 2) x
+    """,
     "companies": """
         SELECT json_agg(json_build_object(
                  'parent', parent_company, 'n_brands', n_brands,
@@ -149,8 +184,12 @@ def main(argv=None):
         write(OUT / "county_base.json", q(cur, "county_base"))
         write(OUT / "indications.json", q(cur, "indications", year=a.year))
         write(OUT / "companies.json", q(cur, "companies", year=a.year))
+        write(OUT / "gap_summary.json", q(cur, "gap_summary", year=a.year))
         for p in meta["products"]:
             write(OUT / "product" / f"{p['id']}.json", q(cur, "product", year=a.year, pid=p["id"]))
+            g = q(cur, "gap", year=a.year, pid=p["id"])
+            if g["fips"]:
+                write(OUT / "gap" / f"{p['id']}.json", g)
 
 
 if __name__ == "__main__":

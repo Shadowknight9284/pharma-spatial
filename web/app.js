@@ -12,6 +12,15 @@ const PREV_BY_CLASS = {           // PLACES measure shown as "disease prevalence
   BASAL_INSULIN: ["diabetes", "Diagnosed diabetes, adults %"],
 };
 
+const POS = {                     // marketing position (mart.marketing_gap)
+  whitespace: { label: "Whitespace", css: "--ws", help: "low promotion, low share" },
+  contested:  { label: "Contested", css: "--ct", help: "heavy promotion, low share" },
+  stronghold: { label: "Stronghold", css: "--sh", help: "heavy promotion, high share" },
+  efficient:  { label: "Wins without promotion", css: "--ef", help: "low promotion, high share" },
+};
+const posColor = k => getComputedStyle(document.documentElement).getPropertyValue(POS[k].css).trim();
+const LOW_PROMO = 1e5;            // national promotion below this: positions reflect share only
+
 const fmt = {
   int: d3.format(",.0f"),
   usd: v => v == null ? "–" : v >= 1e9 ? "$" + d3.format(".2f")(v / 1e9) + "B"
@@ -46,6 +55,13 @@ const METRICS = {
              help: "County share of national payments ÷ share of national disease burden (PLACES prevalence × population, or 65+ population)." },
   share:   { label: "Share of class", kind: "seq01", get: (p, i) => p.share[i], fmt: fmt.pct,
              help: "This product's share of 30-day fills within its competitive class, in the county." },
+  pos:     { label: "Marketing gap: position", kind: "cat", gap: true, get: (g, i) => g.pos[i] === "small" ? null : g.pos[i],
+             fmt: v => v == null ? "–" : POS[v].label,
+             help: "Promotion vs market size crossed with share vs national share (see the Gaps tab). Grey: under 500 class fills or no class sales." },
+  pidx:    { label: "Marketing gap: promotion vs market size", kind: "div", gap: true, get: (g, i) => g.pidx[i], fmt: fmt.x,
+             help: "Product payments ÷ what it would get if its promotion followed class fills (all brands), smoothed toward 1. Blue: under-promoted for the market." },
+  use:     { label: "Undertreated? Class use vs disease burden", kind: "div", gap: true, get: (g, i) => g.use[i], fmt: fmt.x,
+             help: "Class fills (all brands) per person with the disease (or per person 65+), ÷ the national rate. Blue: less use than the burden suggests." },
   prev:    { label: "Disease prevalence (CDC PLACES)", kind: "seq", base: true, fmt: v => v == null ? "–" : v.toFixed(1) + "%",
              help: "" },
   svi:     { label: "Social Vulnerability Index", kind: "seq01", base: true, fmt: v => v == null ? "–" : v.toFixed(2),
@@ -59,7 +75,8 @@ Promise.all([
   d3.json(D + "indications.json"), d3.json(D + "companies.json"),
   d3.json(D + "models.json").catch(() => null),
   d3.json(D + "gp.json").catch(() => null),
-]).then(([meta, base, geo, states, ind, cos, models, gp]) => {
+  d3.json(D + "gap_summary.json").catch(() => null),
+]).then(([meta, base, geo, states, ind, cos, models, gp, gapSum]) => {
   S.meta = meta; S.base = base;
   base.fips.forEach((f, i) => S.baseIdx.set(f, i));
   geo.features = geo.features.filter(f => !NON_CONUS_SKIP.has(f.id.slice(0, 2)));
@@ -69,6 +86,8 @@ Promise.all([
   initTabs(); initControls(); initMap(); renderAbout(); renderCompanies(cos); renderIndications(ind);
   if (models) S.models = { ...models, gp }; else d3.select('[data-tab="models"]').remove();
   if (!gp) d3.select("#gp-card").remove();
+  S.gapSum = gapSum;
+  if (!gapSum) d3.select('[data-tab="gaps"]').remove();
   selectProduct(meta.products.find(p => p.id === "DUPIXENT") ? "DUPIXENT" : meta.products[0].id);
 }).catch(err => {
   d3.select("main").insert("p", ":first-child").attr("class", "card")
@@ -97,6 +116,8 @@ function initControls() {
     for (const p of ps) g.append("option").attr("value", p.id).text(`${p.brand} (${p.generic}) — ${p.company}`);
   }
   sel.on("change", e => selectProduct(e.target.value));
+  d3.select("#gap-product").html(sel.html()).on("change", e => selectProduct(e.target.value));
+  d3.select("#gap-tomap").on("click", () => showOnMap(null));
   d3.select("#metric").selectAll("option").data(Object.entries(METRICS)).join("option")
     .attr("value", d => d[0]).text(d => d[1].label);
   d3.select("#metric").property("value", S.metric).on("change", e => { S.metric = e.target.value; paint(); });
@@ -104,15 +125,19 @@ function initControls() {
 }
 
 async function selectProduct(id) {
-  d3.select("#product").property("value", id);
+  d3.selectAll("#product, #gap-product").property("value", id);
   if (!S.prod.has(id)) {
-    const p = await d3.json(D + "product/" + id + ".json");
+    const [p, g] = await Promise.all([d3.json(D + "product/" + id + ".json"),
+                                      S.gapSum ? d3.json(D + "gap/" + id + ".json").catch(() => null) : null]);
     p.idx = new Map(p.fips.map((f, i) => [f, i]));
+    if (g) g.idx = new Map(g.fips.map((f, i) => [f, i]));
+    p.gap = g;
     S.prod.set(id, p);
   }
   S.cur = S.meta.products.find(p => p.id === id);
   S.cur.data = S.prod.get(id);
-  renderKpis(); paint(); renderScatter(); renderTop(); renderDetail();
+  S.cur.gap = S.cur.data.gap;
+  renderKpis(); paint(); renderScatter(); renderTop(); renderDetail(); renderGaps();
 }
 
 // ---------------------------------------------------------------- values
@@ -125,6 +150,10 @@ function value(fips, key = S.metric) {
     const [col] = PREV_BY_CLASS[S.cur.class] || ["diabetes"];
     return S.base[col][i];
   }
+  if (m.gap) {
+    const g = S.cur.gap, j = g ? g.idx.get(fips) : null;
+    return j == null ? null : m.get(g, j);
+  }
   const p = S.cur.data, i = p.idx.get(fips);
   if (i == null) return null;
   if (m.gated && d3.select("#evidence").property("checked") && !p.ok[i]) return null;
@@ -133,6 +162,7 @@ function value(fips, key = S.metric) {
 
 function scaleFor(key) {
   const m = METRICS[key];
+  if (m.kind === "cat") return { s: k => posColor(k), kind: "cat" };
   const vals = S.geo.features.map(f => value(f.id, key)).filter(v => v != null && isFinite(v));
   if (m.kind === "div") {
     return { s: d3.scaleDivergingLog(t => d3.interpolateRdBu(1 - t)).domain([1 / 4, 1, 4]).clamp(true), kind: "div" };
@@ -179,12 +209,14 @@ function paint() {
   const nodata = getComputedStyle(document.documentElement).getPropertyValue("--nodata").trim();
   mapG.selectAll("path.c").attr("fill", d => {
     const v = value(d.id);
+    if (kind === "cat") return v == null ? nodata : s(v);
     if (v == null || !isFinite(v)) return nodata;
     if (kind === "log" && v <= 0) return nodata;
     return s(v);
   });
   let help = m.help;
   if (S.metric === "prev") help = "County crude prevalence: " + (PREV_BY_CLASS[S.cur.class] || ["", "diabetes"])[1] + ".";
+  if (m.gap && S.cur.pay_usd < LOW_PROMO) help += ` ${S.cur.brand} gets under $100K of promotion a year, so this mostly reflects share.`;
   if (m.gated && d3.select("#evidence").property("checked")) help += " Grey: fewer than 10 payments or 120 fills (too thin to read).";
   d3.select("#metric-help").text(help);
   legend(s, kind, m);
@@ -193,6 +225,11 @@ function paint() {
 function legend(s, kind, m) {
   const W = 320, H = 44, box = d3.select("#legend").html("");
   box.append("div").text(m.label);
+  if (kind === "cat") {
+    box.append("div").selectAll("span").data(Object.keys(POS)).join("span").attr("class", "sw")
+      .html(k => `<i style="background:${posColor(k)}"></i>${POS[k].label}`);
+    return;
+  }
   const svg = box.append("svg").attr("viewBox", [0, 0, W, H]).attr("width", W);
   const id = "lg" + Math.random().toString(36).slice(2);
   const grad = svg.append("defs").append("linearGradient").attr("id", id);
@@ -256,6 +293,7 @@ function renderDetail() {
       <dt>Promo vs sales</dt><dd>${fmt.x(r("tvs"))}${i != null && !p.ok[i] ? " *" : ""}</dd>
       <dt>Promo vs burden</dt><dd>${fmt.x(r("tvb"))}</dd>
       <dt>Share of class</dt><dd>${fmt.pct(r("share"))}</dd>
+      ${gapRows(S.sel)}
     </dl>
     <dl>
       <dt>Population</dt><dd>${b("pop") == null ? "–" : fmt.int(b("pop"))}</dd>
@@ -265,6 +303,85 @@ function renderDetail() {
       <dt>${prevLbl.split(",")[0]}</dt><dd>${b(prevCol) == null ? "–" : b(prevCol).toFixed(1) + "%"}</dd>
     </dl>
     ${i != null && !p.ok[i] ? '<p class="muted">* thin cell: fewer than 10 payments or 120 fills.</p>' : ""}`);
+}
+
+function gapRows(fips) {
+  const g = S.cur.gap, j = g ? g.idx.get(fips) : null;
+  if (j == null) return "";
+  const pos = g.pos[j];
+  return `<dt>Gap position</dt><dd>${pos === "small" ? "small market" : POS[pos].label}</dd>
+      <dt>Promo vs market</dt><dd>${fmt.x(g.pidx[j])}</dd>
+      <dt>Share vs national</dt><dd>${fmt.x(g.sidx[j])}</dd>
+      <dt>Class use vs burden</dt><dd>${fmt.x(g.use[j])}</dd>`;
+}
+
+// ---------------------------------------------------------------- gaps
+function showOnMap(fips) {
+  S.metric = "pos";
+  d3.select("#metric").property("value", "pos");
+  d3.select('.tabs button[data-tab="map"]').dispatch("click");
+  paint();
+  if (fips) select(fips);
+  document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function renderGapSummary() {
+  const t = d3.select("#gap-sum").html("");
+  const brand = id => (S.meta.products.find(p => p.id === id) || {}).brand || id;
+  t.append("thead").append("tr").selectAll("th")
+    .data(["Product", "National share", "Promotion $", "Class market by county type", "Whitespace", "Promotion to reach par"])
+    .join("th").attr("class", (d, i) => i === 1 || i === 2 ? "hide-sm" : null).text(d => d);
+  const rows = t.append("tbody").selectAll("tr").data(S.gapSum).join("tr").attr("class", "click")
+    .classed("cur", d => S.cur && d.id === S.cur.id)
+    .on("click", (e, d) => selectProduct(d.id));
+  rows.html(d => {
+    const segs = Object.keys(POS).map(k => `<span style="width:${100 * (d.pos[k] || 0)}%;background:${posColor(k)}"
+      title="${POS[k].label}: ${fmt.pct(d.pos[k] || 0)} of class fills"></span>`).join("");
+    const low = d.pay < LOW_PROMO;
+    return `<td>${brand(d.id)}${low ? ' <small class="muted">barely promoted</small>' : ""}</td>
+      <td class="hide-sm">${fmt.pct(d.nat_share)}</td><td class="hide-sm">${fmt.usd(d.pay)}</td>
+      <td><div class="stack">${segs}</div></td>
+      <td>${fmt.pct(d.pos.whitespace || 0)}</td><td>${low ? "–" : fmt.usd(d.gap_ws)}</td>`;
+  });
+}
+
+function renderGaps() {
+  if (!S.gapSum) return;
+  renderGapSummary();
+  const g = S.cur.gap;
+  const svg = d3.select("#gap-scatter").html(""), t = d3.select("#gap-top").html("");
+  if (!g) { svg.attr("viewBox", [0, 0, 560, 60]).append("text").attr("x", 10).attr("y", 30).attr("class", "lbl")
+              .text("No gap data for this product (no payments or fills)."); return; }
+  const pts = g.fips.map((f, i) => ({ f, x: g.pidx[i], y: g.sidx[i], c: g.cfill[i], pos: g.pos[i] }))
+    .filter(d => d.pos !== "small" && d.x > 0 && d.y > 0);
+  const W = 560, H = 380, m = { t: 10, r: 14, b: 40, l: 52 };
+  svg.attr("viewBox", [0, 0, W, H]);
+  const ext = vs => { vs = vs.slice().sort(d3.ascending);       // 1st-99th percentile, always spanning 1
+    return [Math.min(d3.quantile(vs, 0.01), 0.8) / 1.1, Math.max(d3.quantile(vs, 0.99), 1.25) * 1.1]; };
+  const x = d3.scaleLog().domain(ext(pts.map(d => d.x))).range([m.l, W - m.r]).clamp(true);
+  const y = d3.scaleLog().domain(ext(pts.map(d => d.y))).range([H - m.b, m.t]).clamp(true);
+  const r = d3.scaleSqrt().domain([0, d3.max(pts, d => d.c) || 1]).range([1, 12]);
+  const tf = v => d3.format("~r")(+v.toPrecision(1)) + "×";
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5, tf));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5, tf));
+  svg.append("text").attr("class", "lbl").attr("x", W - m.r).attr("y", H - 6).attr("text-anchor", "end").text("promotion vs market size →");
+  svg.append("text").attr("class", "lbl").attr("x", m.l + 6).attr("y", m.t + 10).text("↑ share vs national");
+  svg.append("line").attr("class", "diag").attr("x1", x(1)).attr("x2", x(1)).attr("y1", m.t).attr("y2", H - m.b);
+  svg.append("line").attr("class", "diag").attr("y1", y(1)).attr("y2", y(1)).attr("x1", m.l).attr("x2", W - m.r);
+  svg.append("g").selectAll("circle").data(pts.sort((a, b) => b.c - a.c)).join("circle")
+    .attr("class", "gap-dot").attr("cx", d => x(d.x)).attr("cy", d => y(d.y)).attr("r", d => r(d.c))
+    .attr("fill", d => posColor(d.pos)).style("cursor", "pointer")
+    .on("click", (e, d) => showOnMap(d.f))
+    .append("title").text(d => `${countyName(d.f)} · ${POS[d.pos].label}\npromotion ${fmt.x(d.x)} · share ${fmt.x(d.y)} · class fills ${fmt.int(d.c)}`);
+
+  const rows = g.fips.map((f, i) => ({ f, c: g.cfill[i], s: g.share[i], si: g.sidx[i], pay: g.pay[i], gap: g.gap[i], pos: g.pos[i] }))
+    .filter(d => d.pos === "whitespace").sort((a, b) => S.cur.pay_usd < LOW_PROMO ? b.c - a.c : b.gap - a.gap).slice(0, 12);
+  t.append("thead").append("tr").selectAll("th").data(["County", "Class fills", "Share", "vs national", "Promotion $", "To par"])
+    .join("th").text(d => d);
+  t.append("tbody").selectAll("tr").data(rows).join("tr").attr("class", "click").on("click", (e, d) => showOnMap(d.f))
+    .html(d => `<td>${countyName(d.f)}</td><td>${fmt.big(d.c)}</td><td>${fmt.pct(d.s)}</td><td>${fmt.x(d.si)}</td>
+                <td>${fmt.usd(d.pay)}</td><td>${S.cur.pay_usd < LOW_PROMO ? "–" : fmt.usd(d.gap)}</td>`);
+  if (!rows.length) t.append("caption").attr("class", "muted").text("No whitespace counties.");
 }
 
 // ---------------------------------------------------------------- scatter

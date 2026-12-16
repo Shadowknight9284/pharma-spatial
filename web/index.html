@@ -15,6 +15,7 @@
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="map" aria-selected="true">Map</button>
+      <button role="tab" data-tab="gaps">Gaps</button>
       <button role="tab" data-tab="companies">Companies</button>
       <button role="tab" data-tab="indications">Indications</button>
       <button role="tab" data-tab="models">Models</button>
@@ -60,6 +61,45 @@
           <h2>Most over-promoted counties</h2>
           <p class="help">Smoothed promotion ÷ sales ratio, counties with ≥10 payments and ≥120 fills.</p>
           <table id="top" class="tbl"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAPS --------------------------------------------------------- -->
+    <section id="tab-gaps" class="tab">
+      <p class="help">Where is each drug promoted less than its market size would justify, and where does it
+        sell less than its national share? Every county with fills in the drug class is placed on two
+        indexes: <b>promotion vs market</b> (the drug's Open Payments dollars ÷ what it would get if promotion
+        followed class fills; 1 = proportional) and <b>share vs national</b> (the drug's share of class fills ÷
+        its national share; smoothed). Promotion here means Open Payments only: meals, speaker fees,
+        consulting and travel, not rep visits, samples or TV ads.</p>
+      <div class="card">
+        <h2>Every product: where its class market sits</h2>
+        <p class="help">Share of the class's fills (all brands) in counties of each type, for each product.
+          <span class="pos ws">Whitespace</span> low promotion and low share: the obvious place to grow.
+          <span class="pos ct">Contested</span> heavy promotion but losing share.
+          <span class="pos sh">Stronghold</span> heavy promotion and winning.
+          <span class="pos ef">Wins without promotion</span>.
+          "Promotion to reach par" = extra dollars to bring the whitespace counties up to the product's
+          national promotion rate. Click a row to load the product.</p>
+        <div class="tblwrap"><table id="gap-sum" class="tbl"></table></div>
+      </div>
+      <div class="controls">
+        <label>Product <select id="gap-product"></select></label>
+        <button type="button" id="gap-tomap" class="btn">Show on map →</button>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Promotion vs share, by county</h2>
+          <p class="help">Each dot is a county, sized by class market. Right of the line: more promotion than
+            the market size predicts. Above it: higher share than nationally. Counties under 500 class fills
+            are left out.</p>
+          <svg id="gap-scatter" role="img" aria-label="Scatter of promotion index versus share index"></svg>
+        </div>
+        <div class="card">
+          <h2>Largest whitespace counties</h2>
+          <p class="help">Whitespace counties ranked by the promotion they would need to reach par (by class market for barely promoted products). Click one to see it on the map.</p>
+          <div class="tblwrap"><table id="gap-top" class="tbl"></table></div>
         </div>
       </div>
     </section>

@@ -259,6 +259,80 @@ SELECT year, county_fips, product_id, company, class_id,
 FROM tot;
 CREATE INDEX ON mart.targeting_index (year, product_id);
 
+-- ---------------------------------------------------------------------
+-- CURATED: marketing gap per county x product (every product in a class
+-- that is sold in the county gets a row, even with no fills or payments)
+--   share_idx  = product share of class fills in the county / national share,
+--                shrunk toward 1 with a prior of 100 class fills
+--   exp_pay    = payments if the product promoted every county in proportion
+--                to its class market (class fills)
+--   promo_idx  = (pay + m) / (exp_pay + m), m = 1% of national payments
+--   gap_usd    = exp_pay - pay (> 0: under-promoted for the market size)
+--   use_idx    = class fills per unit of disease burden / national (class level;
+--                < 1 suggests an under-treated county). Burden = denominator of
+--                the class's best-selling product.
+--   position   = whitespace (low promo, low share) | efficient (low promo, high share)
+--                | stronghold (high promo, high share) | contested (high promo, low share)
+--                | small (< 500 class fills: too thin to call)
+-- ---------------------------------------------------------------------
+DROP TABLE IF EXISTS mart.marketing_gap CASCADE;
+CREATE TABLE mart.marketing_gap AS
+WITH cls AS (
+  SELECT year, county_fips, class_id, sum(fills_30d) AS class_fills
+  FROM mart.targeting_index GROUP BY 1, 2, 3
+  HAVING sum(fills_30d) > 0
+),
+leader AS (
+  SELECT DISTINCT ON (year, class_id) year, class_id, product_id
+  FROM mart.targeting_index GROUP BY 1, 2, 3
+  ORDER BY year, class_id, sum(fills_30d) DESC NULLS LAST
+),
+burden AS (
+  SELECT t.year, t.county_fips, t.class_id, t.burden
+  FROM mart.targeting_index t JOIN leader USING (year, class_id, product_id)
+),
+grid AS (
+  SELECT c.year, c.county_fips, c.class_id, c.class_fills, p.product_id, p.company,
+         coalesce(t.fills_30d, 0) AS fills_30d, coalesce(t.pay_usd, 0) AS pay_usd,
+         coalesce(t.n_payments, 0) AS n_payments, b.burden
+  FROM cls c
+  JOIN ref.product p USING (class_id)
+  LEFT JOIN mart.targeting_index t
+         ON t.year = c.year AND t.county_fips = c.county_fips AND t.product_id = p.product_id
+  LEFT JOIN burden b ON b.year = c.year AND b.county_fips = c.county_fips AND b.class_id = c.class_id
+),
+nat AS (
+  SELECT g.*,
+         sum(fills_30d)   OVER (PARTITION BY year, product_id) AS nat_fills,
+         sum(pay_usd)     OVER (PARTITION BY year, product_id) AS nat_pay,
+         sum(class_fills) OVER (PARTITION BY year, product_id) AS nat_class_fills,
+         sum(class_fills) FILTER (WHERE burden > 0) OVER (PARTITION BY year, product_id)
+           / NULLIF(sum(burden) FILTER (WHERE burden > 0) OVER (PARTITION BY year, product_id), 0) AS nat_use
+  FROM grid g
+),
+idx AS (
+  SELECT n.*,
+         nat_fills / nat_class_fills                                         AS nat_share,
+         nat_pay * class_fills / nat_class_fills                             AS exp_pay,
+         ((fills_30d + 100 * nat_fills / nat_class_fills) / (class_fills + 100))
+           / (nat_fills / nat_class_fills)                                   AS share_idx,
+         (pay_usd + 0.01 * nat_pay)
+           / NULLIF(nat_pay * class_fills / nat_class_fills + 0.01 * nat_pay, 0) AS promo_idx,
+         (class_fills / NULLIF(burden, 0)) / NULLIF(nat_use, 0)              AS use_idx
+  FROM nat n
+  WHERE nat_fills > 0 AND nat_pay > 0
+)
+SELECT year, county_fips, product_id, company, class_id, class_fills, fills_30d, pay_usd, n_payments,
+       fills_30d / class_fills AS class_share, nat_share, share_idx, exp_pay, promo_idx,
+       exp_pay - pay_usd AS gap_usd, use_idx,
+       CASE WHEN class_fills < 500                 THEN 'small'
+            WHEN promo_idx < 1 AND share_idx < 1   THEN 'whitespace'
+            WHEN promo_idx < 1                     THEN 'efficient'
+            WHEN share_idx >= 1                    THEN 'stronghold'
+            ELSE 'contested' END AS position
+FROM idx;
+CREATE INDEX ON mart.marketing_gap (year, product_id);
+
 -- Flat export for spatial modelling in Python / R (join geo.county_shape on county_fips)
 DROP VIEW IF EXISTS mart.v_model_input;
 CREATE VIEW mart.v_model_input AS
