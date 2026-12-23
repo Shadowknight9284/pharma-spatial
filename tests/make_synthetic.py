@@ -167,6 +167,8 @@ rows = []
 for fips, _, st, name in COUNTIES:
     for mid, meas in [("CASTHMA", "Current asthma"), ("COPD", "COPD"), ("DIABETES", "Diabetes"),
                       ("KIDNEY", "CKD"), ("CHD", "CHD")]:
+        if st == "PA" and mid != "KIDNEY":      # like the real release: PA and KY lack most measures
+            continue
         for dv in ["CrdPrv", "AgeAdjPrv"]:
             rows.append(["2023", st, name, fips, "BRFSS", "Health Outcomes", meas, mid,
                          "Crude prevalence", dv, f"{random.uniform(3, 15):.1f}", "1", "20", "500000"])

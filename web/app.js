@@ -148,6 +148,7 @@ const EMPTY = { fips: [], fills: [], cost: [], pay: [], n_pay: [], n_hcp: [], pe
 async function selectProduct(id) {
   d3.selectAll("#product, #gap-product").property("value", id);
   const key = `${S.year}:${id}`;
+  S.want = key;
   if (!S.prod.has(key)) {
     const [p, g] = await Promise.all([
       d3.json(`${D}y${S.year}/product/${id}.json`).catch(() => ({ ...EMPTY, id })),
@@ -157,6 +158,7 @@ async function selectProduct(id) {
     p.gap = g;
     S.prod.set(key, p);
   }
+  if (S.want !== key) return;             // a newer product/year choice finished loading first
   const base = S.meta.products.find(p => p.id === id);
   const tot = (S.years.totals[S.year] || {})[id] || { fills_30d: 0, gross_cost: 0, pay_usd: 0, n_counties: 0 };
   S.cur = { ...base, ...tot, data: S.prod.get(key) };
@@ -671,8 +673,8 @@ function renderM6(R, brand) {
     "Speaker fees go with the biggest gaps (" + R.filter(r => r.cross.speaker).map(r => `${brand(r.product)} ${sgn(r.cross.speaker.est)}`).join(", ") +
     " pp), but they go to a small, stable group of top prescribers: " +
     (nsp.length ? `only ${d3.min(nsp)}–${d3.max(nsp)} meals-only prescribers per product moved up to speaker fees in a year, ` : "") +
-    "too few to tell selection from effect. New meals (prescribers who started getting meals this year) go with little " +
-    "or no change in share. Grey / ns = 95% CI includes 0.");
+    "too few to tell selection from effect. New meals (prescribers who started getting meals this year) go with changes of " +
+    "about a point or less, except " + brand(d3.greatest(R, r => r.start && r.start.meals_only ? Math.abs(r.start.meals_only.est) : -1).product) + ". Grey / ns = 95% CI includes 0.");
 }
 
 function renderM7(R, brand) {

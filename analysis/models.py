@@ -7,7 +7,7 @@ Statistical models on the 2024 cube. Run after `python -m pipeline.run sql`.
 Writes analysis/results/models.md (tables + plain-English reading) and
 web/data/models.json (for the website's Models tab).
 
-All three models are cross-sectional associations. Companies target high
+All of them are associations (M1-M3 within one year, M5-M7 over time). Companies target high
 prescribers and high-volume areas, so none of the coefficients are causal
 effects of promotion. See "Limits" in the generated report.
 
@@ -18,6 +18,10 @@ M2  County level, within class: share of voice (product's share of class
     promotion) vs share of market (product's share of class fills).
 M3  County level, per class: after accounting for sales, does promotion
     track disease burden, vulnerability or income? Spatial lag model.
+M4  Gaussian process: see analysis/gp.py.
+M5  Two years, same prescriber: change in share when payments start or stop.
+M6  M1 and M5 split by payment type (meals, speaker fees, other).
+M7  Three-year event study by year of first payment.
 """
 from __future__ import annotations
 
@@ -384,9 +388,9 @@ def cid(c, d=2):
 def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
     L = [f"# Models — {year}", "",
          f"_Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `python -m analysis.models`._", "",
-         "All results are **cross-sectional associations**. Companies pay the prescribers and "
-         "places that already prescribe the most, so none of these coefficients is a causal effect "
-         "of promotion.", "",
+         "All results are **associations**: M1-M3 compare prescribers or counties within one year, M5-M7 "
+         "follow the same prescribers over time. Companies pay the prescribers and places that already "
+         "prescribe the most, so none of these coefficients is a causal effect of promotion.", "",
          "## M1. Prescriber-level: promotion and product share within class", "",
          "Outcome: the product's share (percentage points) of the prescriber's 30-day fills in its "
          "class (e.g. Eliquis / all DOAC fills). Comparison: same specialty, same county "
@@ -444,7 +448,9 @@ def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
                      f"{ci(r['always']['est'], r['always']['lo'], r['always']['hi'])} |")
         L += ["", "**Reading:** _Started paid_ is how much more the product's share rose for prescribers who began "
               "receiving payments naming it than for never-paid peers of the same specialty in the same county. "
-              "Still not proof of causation: companies may start paying prescribers whose use is already rising.", ""]
+              "Still not proof of causation: companies may start paying prescribers whose use is already rising. If "
+              "those who _stopped_ gained about as much as those who started (Mounjaro, 2024), the gain "
+              "partly reflects who gets picked, or outlasts the payments.", ""]
     if r6:
         L += ["## M6. Payment type: meals vs speaker fees", "",
               "Same design as M1, with paid prescribers split into mutually exclusive groups: any speaker/faculty "
@@ -487,7 +493,8 @@ def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
                          f"{ci(u['became_speaker']['est'], u['became_speaker']['lo'], u['became_speaker']['hi'])} "
                          f"(n={u['n']['became_speaker']:,}) | {ci(u['dropped']['est'], u['dropped']['lo'], u['dropped']['hi'])} "
                          f"(n={u['n']['dropped']:,}) |")
-        L += ["", "**Reading:** meals are common and their two-year effect is near zero. Speaker fees go to a small, "
+        L += ["", "**Reading:** meals are common, and starting them goes with a change of about a point or less for most "
+              "products (Mounjaro is the exception). Speaker fees go to a small, "
               "stable group of each company's heaviest prescribers: almost nobody starts receiving them in a given "
               "year, so the large cross-sectional speaker gap cannot be separated from who gets picked.", ""]
     if r7:
@@ -514,7 +521,8 @@ def report(year, r1, r2, r3, r5=(), r6=(), r7=()) -> str:
           "(reverse causality). M5 compares the same prescriber across two years, which removes fixed "
           "differences between prescribers but not companies targeting prescribers whose use is already rising.",
           "* M7 tests that directly: Farxiga's 2024 cohort was already rising in 2022, before its first payment, "
-          "so part of its effect is targeting of rising prescribers; Jardiance's pre-period is not flat either.",
+          "so part of its effect is targeting of rising prescribers. Mounjaro's 2024 cohort shows the same, a little "
+          "smaller, and Jardiance's pre-period is not flat either. The 2023 cohort has no earlier year to check.",
           "* Medicare Part D only; CMS suppresses cells under 11 claims; indication is inferred.",
           "* Open Payments excludes rep detailing without a transfer of value, samples and DTC ads.",
           "* M3's burden proxies are imperfect (no AF in PLACES; DOAC uses coronary heart disease).", ""]

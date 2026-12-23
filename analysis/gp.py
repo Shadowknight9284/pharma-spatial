@@ -302,7 +302,7 @@ def report(year, res, stab=()):
          "residents aged 65+. Model: constant + f_space(location) + f_cov(sales, disease prevalence, SVI, income, "
          "population) + noise. Location = two Matérn-3/2 kernels on projected km (a local and a regional scale); "
          "covariates = an ARD RBF kernel on the standardised values. "
-         "covariates. Hyperparameters by exact marginal likelihood. Associations, not causal effects.", ""]
+         "Hyperparameters by exact marginal likelihood. Associations, not causal effects.", ""]
     L += ["## Summary", "",
           "| Class | Counties | Range: local / regional (km) | Var. share: local | regional | covariates | residual |",
           "|---|---:|---:|---:|---:|---:|---:|"]
@@ -333,7 +333,8 @@ def report(year, res, stab=()):
           "metro-area effects).",
           "* The spatial range says how far that structure reaches: a few hundred km looks like metro areas / "
           "territories; thousands of km looks like regional differences.",
-          "* Kentucky is missing: the current CDC PLACES release has no diabetes, CHD or asthma estimates for it.", ""]
+          "* Kentucky and Pennsylvania are missing: the current CDC PLACES release has no diabetes, CHD or asthma "
+          "estimates for them.", ""]
     return "\n".join(L + list(stab))
 
 

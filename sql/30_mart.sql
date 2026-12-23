@@ -168,6 +168,32 @@ FROM alloc;
 CREATE INDEX ON mart.npi_product_indication (year, product_id, indication);
 
 -- ---------------------------------------------------------------------
+-- Disease burden per county x indication, on ONE basis per indication:
+--   places_prevalence : PLACES prevalence x population. Counties PLACES leaves out
+--                       (Kentucky, Pennsylvania, territories) are NULL, not 65+ population:
+--                       mixing the two bases would make those counties look under-treated.
+--   pop_65p           : 65+ population, only when PLACES has no such measure for any county.
+-- ---------------------------------------------------------------------
+DROP TABLE IF EXISTS mart.county_burden CASCADE;
+CREATE TABLE mart.county_burden AS
+WITH ind AS (
+  SELECT i.indication, im.places_measure_id,
+         EXISTS (SELECT 1 FROM core.disease_prev d
+                 WHERE d.measure_id = im.places_measure_id AND d.prevalence_pct IS NOT NULL) AS has_places
+  FROM (SELECT default_indication AS indication FROM ref.product
+        UNION SELECT indication FROM ref.specialty_indication) i
+  LEFT JOIN ref.indication_measure im USING (indication)
+)
+SELECT c.county_fips, i.indication,
+       CASE WHEN i.has_places THEN dp.prevalence_pct / 100.0 * c.pop_total
+            ELSE c.pop_65p END                                          AS burden_denominator,
+       CASE WHEN i.has_places THEN 'places_prevalence' ELSE 'pop_65p' END AS burden_basis
+FROM ind i
+CROSS JOIN core.county c
+LEFT JOIN core.disease_prev dp ON dp.county_fips = c.county_fips AND dp.measure_id = i.places_measure_id;
+ALTER TABLE mart.county_burden ADD PRIMARY KEY (county_fips, indication);
+
+-- ---------------------------------------------------------------------
 -- CURATED: county x product x indication, with disease burden
 -- ---------------------------------------------------------------------
 DROP TABLE IF EXISTS mart.county_product_indication CASCADE;
@@ -185,23 +211,20 @@ WITH agg AS (
 SELECT a.*, p.company, p.class_id, p.brand_name,
        im.places_measure_id,
        dp.prevalence_pct,
-       CASE WHEN dp.prevalence_pct IS NOT NULL
-            THEN dp.prevalence_pct / 100.0 * c.pop_total
-            ELSE c.pop_65p END                                   AS burden_denominator,
-       CASE WHEN dp.prevalence_pct IS NOT NULL THEN 'places_prevalence' ELSE 'pop_65p' END
-                                                                 AS burden_basis,
+       b.burden_denominator, b.burden_basis,
        c.svi_overall, c.median_hh_income
 FROM agg a
 JOIN ref.product p ON p.product_id = a.product_id
 LEFT JOIN ref.indication_measure im ON im.indication = a.indication
 LEFT JOIN core.disease_prev dp ON dp.county_fips = a.county_fips AND dp.measure_id = im.places_measure_id
-LEFT JOIN core.county c ON c.county_fips = a.county_fips;
+LEFT JOIN core.county c ON c.county_fips = a.county_fips
+LEFT JOIN mart.county_burden b ON b.county_fips = a.county_fips AND b.indication = a.indication;
 
 -- ---------------------------------------------------------------------
 -- CURATED: targeting index per county x product
 --   promo_share  = county's share of the product's national payments
 --   sales_share  = county's share of the product's national 30-day fills
---   burden_share = county's share of national disease burden for the class
+--   burden_share = county's share of national disease burden for the product's default indication
 --   targeting_vs_sales  > 1 : promoted more than its sales would predict
 --   targeting_vs_burden > 1 : promoted more than disease burden would predict
 --   class_share  = product share of its class in the county (competition)
@@ -225,13 +248,15 @@ WITH hcp AS (   -- distinct prescribers per county x product (an NPI split acros
   GROUP BY 1, 2, 3
 ),
 cp AS (
-  SELECT year, county_fips, product_id, max(company) AS company, max(class_id) AS class_id,
+  SELECT i.year, i.county_fips, product_id, max(i.company) AS company, max(i.class_id) AS class_id,
          sum(fills_30d) AS fills_30d, sum(gross_cost) AS gross_cost, sum(pay_usd) AS pay_usd,
          max(h.n_prescribers) AS n_prescribers,
          sum(n_payments) AS n_payments,
-         max(burden_denominator) AS burden            -- primary indication's denominator
-  FROM mart.county_product_indication
+         max(b.burden_denominator) AS burden          -- the product's default indication (one value per group)
+  FROM mart.county_product_indication i
   LEFT JOIN hcp h USING (year, county_fips, product_id)
+  JOIN ref.product p USING (product_id)
+  LEFT JOIN mart.county_burden b ON b.county_fips = i.county_fips AND b.indication = p.default_indication
   GROUP BY 1, 2, 3
 ),
 tot AS (

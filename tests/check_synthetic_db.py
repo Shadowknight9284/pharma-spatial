@@ -25,6 +25,14 @@ CHECKS = {
     "gap positions are valid":
         "SELECT count(*) = 0 FROM mart.marketing_gap WHERE position NOT IN "
         "('whitespace','efficient','stronghold','contested','par','small')",
+    "no disease burden where PLACES has no estimate (not a 65+ population stand-in)":
+        "SELECT count(*) > 0 AND count(burden) = 0 FROM mart.targeting_index "
+        "WHERE left(county_fips, 2) = '42' AND class_id = 'SGLT2'",
+    "burden uses the product's default indication only":
+        "SELECT count(*) > 0 AND bool_and(abs(t.burden - d.prevalence_pct / 100 * c.pop_total) < 1e-6) "
+        "FROM mart.targeting_index t JOIN core.county c USING (county_fips) "
+        "JOIN core.disease_prev d ON d.county_fips = t.county_fips AND d.measure_id = 'DIABETES' "
+        "WHERE t.class_id = 'SGLT2'",
     "class shares add up to at most 1 per county (unpromoted products are left out)":
         "SELECT count(*) = 0 FROM (SELECT county_fips, class_id FROM mart.marketing_gap "
         "GROUP BY 1, 2 HAVING sum(class_share) > 1 + 1e-6) x",

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pharma Spatial</title>
   <meta name="description" content="Where pharma companies promote, where their products sell, and how both line up with disease burden — U.S. counties, Medicare Part D/B and CMS Open Payments.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%232a6fbb'/><circle cx='8' cy='8' r='3' fill='white'/></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -40,7 +41,7 @@
           to $3.4M and Ozempic from $10.3M to $4.7M while Ozempic kept growing (36% → 53%).</p>
         <div id="f-launch" class="mini-multiples"></div>
         <p class="help">Top: share of the class's Medicare fills. Bottom: Open Payments promotion $. Same pattern elsewhere: Xarelto's promotion fell from $14.4M to $5.0M and its share from 25% to
-          21%; Dupixent's rose from $20.7M to $37.5M while its share rose from 66% to 71%.</p>
+          21%; Dupixent's rose from $20.8M to $37.6M while its share rose from 66% to 71%.</p>
         <p class="see"><a href="#" data-go="map" data-product="MOUNJARO">Mounjaro on the map →</a></p>
       </div>
 
@@ -51,8 +52,9 @@
           from 2022 to 2024 shrinks that to almost nothing for Eliquis, Xarelto and Dupixent. Companies pay the
           people who already prescribe the drug.</p>
         <p>Two exceptions: <b>Mounjaro</b> (prescribers first paid in 2023 gained +2.9 points that year and +6.0
-          the next, with little movement before) and <b>Farxiga</b> (+2.5 / +3.3, though its 2024 group was already
-          rising before any payment).</p>
+          the next) and <b>Farxiga</b> (+2.5 / +3.3). Neither is clean evidence that payments work: in both, the group
+          first paid in 2024 was already gaining share before any payment (by about 1.0 and 1.3 points), and Mounjaro
+          prescribers who <i>stopped</i> being paid gained almost as much (+2.2) as those who started (+2.6).</p>
         <p class="see"><a href="#" data-go="models" data-anchor="m7-card">Event study →</a></p>
       </div>
 
@@ -71,15 +73,15 @@
           market would justify <i>and</i> sells below its national share there. In 2024 that covers 35% of the GLP-1
           market for Mounjaro and 32% of the SGLT2 market for Farxiga. Bringing those counties up to each drug's
           national promotion rate would take about <b>$6.1M</b> more for Dupixent, <b>$3.1M</b> for Mounjaro and
-          <b>$2.4M</b> for Jardiance. Mounjaro's whitespace sits mostly in the West and Northeast; it already wins
-          without much promotion across the South and Midwest.</p>
+          <b>$2.4M</b> for Jardiance. Mounjaro's whitespace is about half of the market in the Northeast and West, but
+          only a fifth in the South, where it mostly wins without much promotion.</p>
         <p class="see"><a href="#" data-go="gaps">Gaps for every drug →</a></p>
       </div>
 
       <div class="card finding">
         <h2><span class="num">5</span> Promotion follows sales and people, not disease or need</h2>
         <p>Across counties, promotion per older resident tracks prescriptions and population. Disease prevalence
-          adds a little only for diabetes drugs; social vulnerability and income add nothing. Location matters on
+          adds a little only for diabetes drugs; social vulnerability adds nothing and income little. Location matters on
           its own: a Gaussian-process model finds promotion clustered at {GP_LOCAL} (metro areas and sales
           territories) and {GP_REGION}, and adding location raises out-of-sample fit {GP_CV}. Refit on 2023 data, the
           county-level location pattern correlates 0.88–0.94 with 2024's, so it is a stable feature of how
@@ -216,8 +218,9 @@
 
     <!-- MODELS ------------------------------------------------------- -->
     <section id="tab-models" class="tab">
-      <p class="help">Three regressions on the same data. All are cross-sectional associations: companies pay the
-        prescribers and places that already prescribe the most, so none is a causal effect of promotion.
+      <p class="help">Seven models on the same data. 1–4 and most of 6 compare prescribers or counties within one year;
+        5 and 7 follow the same prescribers over two and three years. Companies pay the prescribers and places that
+        already prescribe the most, so read all of them as associations, not causal effects of promotion.
         Full tables: <code>analysis/results/models.md</code>.</p>
       <div class="card">
         <h2>1 · Paid prescribers write more of the promoted product</h2>
@@ -316,7 +319,7 @@
           smoothed toward 1 by adding 1% of the product's national payments to both sides. &gt;1 means promoted more than
           its sales would predict.</dd>
         <dt>Promotion vs burden</dt><dd>Same, against the county's share of disease burden (CDC PLACES prevalence ×
-          population; 65+ population where PLACES has no matching measure).</dd>
+          population for the product's main indication; 65+ population where PLACES has no such measure).</dd>
         <dt>Share of class</dt><dd>Product's share of 30-day fills within its competitive class in that county.</dd>
       </dl>
 
@@ -330,14 +333,15 @@
         <li>Promotion targets high prescribers, so none of these associations are causal. The three-year event
           study shows it directly: Farxiga's 2024 cohort was already gaining share in 2022, a year before its first
           payment, so part of Farxiga's apparent effect is companies picking up prescribers who were already
-          switching. Jardiance's pre-period is not flat either.</li>
+          switching. Mounjaro's 2024 cohort shows the same, a little smaller, and Jardiance's pre-period is not
+          flat either.</li>
         <li>"Promotion" means Open Payments transfers of value (meals, speaker and consulting fees, travel). Rep
           visits without a meal, samples and TV advertising are not public, so the Gaps tab can call a county
           under-promoted when it is reached through those channels.</li>
         <li>Wegovy and Zepbound (obesity) are heavily promoted but barely appear in Part D, which did not cover
           weight loss in 2024, so they are left out of the GLP-1 class.</li>
-        <li>Kentucky has no diabetes, heart disease or asthma estimates in the current CDC PLACES release, so it
-          drops out of the disease-burden measures and models M3/M4.</li>
+        <li>Kentucky and Pennsylvania have no diabetes, heart disease or asthma estimates in the current CDC PLACES
+          release, so they are blank in the disease-burden measures that use them and drop out of models 3 and 4.</li>
         <li>Puerto Rico is drawn as an inset. Other territories have no ACS/PLACES coverage and are not shown.</li>
       </ul>
 

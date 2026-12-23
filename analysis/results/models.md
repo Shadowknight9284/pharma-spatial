@@ -2,7 +2,7 @@
 
 _Generated 2026-12-16 23:22 UTC by `python -m analysis.models`._
 
-All results are **cross-sectional associations**. Companies pay the prescribers and places that already prescribe the most, so none of these coefficients is a causal effect of promotion.
+All results are **associations**: M1-M3 compare prescribers or counties within one year, M5-M7 follow the same prescribers over time. Companies pay the prescribers and places that already prescribe the most, so none of these coefficients is a causal effect of promotion.
 
 ## M1. Prescriber-level: promotion and product share within class
 
@@ -105,7 +105,7 @@ Outcome: change in the product's share of the prescriber's class fills (pp) betw
 | TRULICITY | 144,873 | 340 / 10,146 / 1,274 | -1.22 [-3.88, +1.44] | -1.89 [-2.40, -1.38] | -1.70 [-2.82, -0.58] |
 | DUPIXENT | 10,533 | 769 / 545 / 6,136 | -1.19 [-2.88, +0.50] | -0.37 [-2.37, +1.62] | -0.70 [-1.87, +0.47] |
 
-**Reading:** _Started paid_ is how much more the product's share rose for prescribers who began receiving payments naming it than for never-paid peers of the same specialty in the same county. Still not proof of causation: companies may start paying prescribers whose use is already rising.
+**Reading:** _Started paid_ is how much more the product's share rose for prescribers who began receiving payments naming it than for never-paid peers of the same specialty in the same county. Still not proof of causation: companies may start paying prescribers whose use is already rising. If those who _stopped_ gained about as much as those who started (Mounjaro, 2024), the gain partly reflects who gets picked, or outlasts the payments.
 
 ## M6. Payment type: meals vs speaker fees
 
@@ -161,7 +161,7 @@ Same design as M1, with paid prescribers split into mutually exclusive groups: a
 | TRULICITY | 11,430 | too few (n=2) | n=10,155 |
 | DUPIXENT | 5,256 | +3.67 [-6.47, +13.81] (n=32) | +0.03 [-2.00, +2.06] (n=465) |
 
-**Reading:** meals are common and their two-year effect is near zero. Speaker fees go to a small, stable group of each company's heaviest prescribers: almost nobody starts receiving them in a given year, so the large cross-sectional speaker gap cannot be separated from who gets picked.
+**Reading:** meals are common, and starting them goes with a change of about a point or less for most products (Mounjaro is the exception). Speaker fees go to a small, stable group of each company's heaviest prescribers: almost nobody starts receiving them in a given year, so the large cross-sectional speaker gap cannot be separated from who gets picked.
 
 ## M7. Event study, 2022-2024: was share already rising before the first payment?
 
@@ -183,7 +183,7 @@ Prescribers with >= 12 class fills in all three years, not paid for the product 
 ## Limits
 
 * M1-M3 are one-year cross-sections: promotion is targeted at existing high prescribers (reverse causality). M5 compares the same prescriber across two years, which removes fixed differences between prescribers but not companies targeting prescribers whose use is already rising.
-* M7 tests that directly: Farxiga's 2024 cohort was already rising in 2022, before its first payment, so part of its effect is targeting of rising prescribers; Jardiance's pre-period is not flat either.
+* M7 tests that directly: Farxiga's 2024 cohort was already rising in 2022, before its first payment, so part of its effect is targeting of rising prescribers. Mounjaro's 2024 cohort shows the same, a little smaller, and Jardiance's pre-period is not flat either. The 2023 cohort has no earlier year to check.
 * Medicare Part D only; CMS suppresses cells under 11 claims; indication is inferred.
 * Open Payments excludes rep detailing without a transfer of value, samples and DTC ads.
 * M3's burden proxies are imperfect (no AF in PLACES; DOAC uses coronary heart disease).

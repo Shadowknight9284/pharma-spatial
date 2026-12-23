@@ -19,8 +19,10 @@ What it finds:
   year one. Mounjaro went from 0.4% to 22% of GLP-1 fills; Trulicity fell from 49% to 19%.
 * **Paid prescribers write more of the drug, mostly because they were picked.** Same-specialty,
   same-county paid prescribers have up to +15 points more share; following the same prescribers
-  over three years removes most of that. Mounjaro is the clear exception (+2.9 then +6.0 points
-  after a first payment, flat before).
+  over three years removes most of that. Mounjaro is the main exception (+2.9 then +6.0 points
+  after a first payment), but not clean evidence of an effect: the later cohort was already gaining
+  about a point before it was paid, and prescribers who *stopped* being paid gained almost as much
+  (+2.2) as those who started (+2.6).
 * **Marketing whitespace is measurable.** A third of Mounjaro's and Farxiga's class market sits
   in counties where they are under-promoted *and* under-sold; reaching par there would take about
   $3.1M (Mounjaro) and $1.1M (Farxiga) more.
@@ -88,7 +90,7 @@ sql/00_schemas.sql      raw/ref/core/mart/qa schemas + helpers (num, norm_name, 
 sql/10_ref.sql          curated mapping tables
 sql/20_core.sql         prescriber, county, drug, rx_fact, payment_fact
 sql/30_mart.sql         npi_brand_year, county_brand_year, npi_product_indication,
-                        county_product_indication, targeting_index, marketing_gap,
+                        county_burden, county_product_indication, targeting_index, marketing_gap,
                         v_model_input
 sql/40_qa.sql           qa.checks + worklists for the manual mapping
 sql/examples/           starter analysis queries
@@ -150,7 +152,7 @@ every layer (`tests/check_synthetic_db.py`).
 2024 headline: paid prescribers have a higher share of the promoted product than same-specialty,
 same-county peers (Farxiga +15 pp, Dupixent +8, Xarelto +3, Eliquis +2, Jardiance ~0); rival
 promotion goes with lower share; county promotion follows sales and population, with disease burden
-adding a little only for SGLT2s and SVI adding nothing.
+adding a little only for the diabetes classes (SGLT2s, GLP-1s) and SVI adding nothing.
 
 Two years (M5, 2023 → 2024) shrink that a lot: within the same prescriber, starting to be paid goes
 with +0.6 pp for Farxiga (and stopping with -0.9 pp), and nothing detectable for Eliquis, Xarelto or
@@ -162,8 +164,8 @@ prescribers start on speaker fees from nothing to estimate, and meals-only presc
 to speaker fees show a detectable gain only for Jardiance (+4.5 pp, wide CI).
 
 GLP-1s (added with 2022-2024 loaded): paid prescribers write more Mounjaro (+7.0 pp) and Ozempic
-(+5.1 pp). Over time Mounjaro's paid prescribers keep gaining (M5 +2.6 pp on starting payment) while
-Ozempic's lose share, consistent with Novo paying high-volume diabetes prescribers whose patients
+(+5.1 pp). Over time Mounjaro's paid prescribers keep gaining (M5 +2.6 pp on starting payment, but
+also +2.2 pp on stopping, so part of it is probably who gets picked) while Ozempic's lose share, consistent with Novo paying high-volume diabetes prescribers whose patients
 are moving to Mounjaro.
 
 The three-year event study (M7, 2022-2024) gives clean pre-trends and no effect for Eliquis and
@@ -180,7 +182,8 @@ broad structure (~4% of variance). Location adds real out-of-sample fit over the
 biologics), removing the leftover spatial clustering in the errors. Sales and population carry most
 of the covariate signal; prevalence, SVI and income curves are nearly flat. Refit on 2023
 (`python -m analysis.gp --year 2023 --archive`, then `--year 2024 --compare 2023`), the fit gains are
-the same and the county-level location effect correlates 0.88-0.94 across years.
+the same and the county-level location effect correlates 0.88-0.94 across years. The local range itself is
+less certain: for SGLT2s it is 102 km on 2024 data and 284 km on 2023.
 
 To load earlier years: `python -m pipeline.run all --year 2023` (and `--year 2022` for M7), then
 rerun `load --year 2024 && sql --year 2024` so the dimension tables and the website describe 2024
@@ -205,7 +208,7 @@ rerun `load --year 2024 && sql --year 2024` so the dimension tables and the webs
    patient-mix data, or what you know from industry. Check `qa.v_unmapped_specialties`.
    The CMS specialty strings must match exactly (e.g. `Allergy/ Immunology` has a space).
 3. **Indication → disease measure** (`seeds/indication_measure.csv`). CDC PLACES only
-   covers some diseases (asthma, COPD, diabetes, CKD, CHD). Atopic dermatitis, AF,
+   covers some diseases (asthma, COPD, diabetes, CHD; CKD is mapped but missing from the current release). Atopic dermatitis, AF,
    EoE and CRSwNP fall back to the 65+ population.
 4. **Company parents** (`seeds/company_parent.csv`). Open Payments lists the paying legal
    entity (BMS pays mostly as "E.R. Squibb & Sons" and Celgene; Sanofi as Genzyme), and Part D
@@ -249,4 +252,5 @@ rerun `load --year 2024 && sql --year 2024` so the dimension tables and the webs
   regions through 2020 towns (`zcta_cousub` + Census `ct_cousub_xwalk`) so CT joins ACS, SVI and TIGER.
 * The website draws Puerto Rico as an inset; other territories have no ACS/PLACES coverage and are not drawn.
 * The current CDC PLACES release has no diabetes, coronary heart disease or asthma estimates for
-  Kentucky (only 5 of 40 measures), so Kentucky drops out of M3, M4 and the burden metrics.
+  Kentucky or Pennsylvania (only 5 of 40 measures), so both drop out of M3, M4 and the burden metrics
+  that use those measures (`mart.county_burden` leaves them empty rather than swapping in the 65+ population).

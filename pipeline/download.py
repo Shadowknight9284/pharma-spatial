@@ -58,7 +58,8 @@ def fetch(url: str, dest: Path, retries: int = 4) -> Path:
                             print(f"  {dest.name}: {done/1e9:.2f}/{total/1e9:.2f} GB", flush=True)
                             t0 = time.time()
             break
-        except (requests.ConnectionError, requests.Timeout) as e:
+        except (requests.ConnectionError, requests.Timeout,
+                requests.exceptions.ChunkedEncodingError) as e:   # dropped mid-body
             print(f"  retry {attempt}/{retries} after {e!r}")
             time.sleep(5 * attempt)
     else:
@@ -180,6 +181,7 @@ def main(argv=None):
                 "url": url, "file": str(dest), "bytes": dest.stat().st_size,
                 "sha256": _sha256(dest), "downloaded_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
+            manifest.get("_errors", {}).pop(name, None)      # an earlier failure is now fixed
             manifest_path.write_text(json.dumps(manifest, indent=2))
         except Exception as e:  # keep going; report at the end
             print(f"  !! {name} failed: {e}")
