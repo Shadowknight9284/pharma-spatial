@@ -254,3 +254,7 @@ rerun `load --year 2024 && sql --year 2024` so the dimension tables and the webs
 * The current CDC PLACES release has no diabetes, coronary heart disease or asthma estimates for
   Kentucky or Pennsylvania (only 5 of 40 measures), so both drop out of M3, M4 and the burden metrics
   that use those measures (`mart.county_burden` leaves them empty rather than swapping in the 65+ population).
+
+## License
+
+[MIT](LICENSE). The source datasets keep their own terms.
