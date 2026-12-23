@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: pharma
       POSTGRES_PASSWORD: pharma
       POSTGRES_DB: pharma
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     # Docker's default /dev/shm is 64MB; parallel hash joins need far more
     # ("could not resize shared memory segment ... No space left on device").
