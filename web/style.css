@@ -1,30 +1,30 @@
 :root {
-  --bg: #f7f7f5;
+  --bg: #ffffff;
   --panel: #ffffff;
   --ink: #1c1d1f;
   --muted: #6b6f76;
   --line: #e2e2de;
-  --accent: #2f5bd3;
+  --accent: #b509ac;
   --accent-ink: #ffffff;
   --nodata: #e6e6e2;
   --stroke: #ffffff;
   --hover: #111111;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
   --radius: 10px;
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: Roboto, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #111214; --panel: #1a1b1e; --ink: #e9e9ea; --muted: #9a9ea6; --line: #2b2d31;
-    --accent: #7aa2ff; --accent-ink: #0d0e10; --nodata: #26282c; --stroke: #111214; --hover: #ffffff;
+    --accent: #2698ba; --accent-ink: #ffffff; --nodata: #26282c; --stroke: #111214; --hover: #ffffff;
     --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #111214; --panel: #1a1b1e; --ink: #e9e9ea; --muted: #9a9ea6; --line: #2b2d31;
-  --accent: #7aa2ff; --accent-ink: #0d0e10; --nodata: #26282c; --stroke: #111214; --hover: #ffffff;
+  --accent: #2698ba; --accent-ink: #ffffff; --nodata: #26282c; --stroke: #111214; --hover: #ffffff;
   --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
 }
 
@@ -32,6 +32,13 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); }
 a { color: var(--accent); }
 code { font-family: var(--mono); font-size: .9em; }
+
+/* Same bar as shadowknight9284.github.io, so this page reads as part of that site */
+.site { border-bottom: 1px solid var(--line); }
+.site div { max-width: 1280px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: center; }
+.site a { color: var(--ink); text-decoration: none; } .site a:hover, .site a.on { color: var(--accent); }
+.site .me { font-size: 20px; font-weight: 300; } .site .me b { font-weight: 700; }
+.site span { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 
 .top {
   display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px;
